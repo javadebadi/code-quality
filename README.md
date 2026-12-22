@@ -16,6 +16,24 @@ Needs [uv](https://docs.astral.sh/uv/), which downloads the linters on first use
 |---|---|---|
 | `hardcoded-literals` | Numbers, strings and URLs that should be a constant, enum, setting or function (Python) | Ruff, wemake-python-styleguide |
 
+## Which model to use
+
+The skill uses the model your session is on; change it with `/model`. Results of `make eval` on
+2026-12-22, for the skill as of commit `340b7a2`, graded by Opus 5.6:
+
+| Model | `repeated-condition` | `repeated-condition-large` | `shared-condition` | Cost of the 9 runs | Verdict |
+|---|---|---|---|---|---|
+| Sonnet 5.6 | 3/3 | 3/3 | 3/3 | $1.07 | **Works, recommended** |
+| Opus 5.6 | 3/3 | 3/3 | 3/3 | $1.74 | **Works** |
+| Haiku 5.5 | 0/3 | 0/3 | 1/3, not a real pass | $0.17 | **Does not work yet** |
+
+Haiku stopped after a command was refused and never checked the code, so this does not show whether
+it could find the problems. Its one pass is a gap in the tests: an empty report reports nothing
+wrong, and `ran-script` was satisfied by the script's source code.
+
+Three small samples are not a guarantee. Run `make eval MODEL=<id>` again after changing the skill,
+and update this table.
+
 ## Install
 
 ```
