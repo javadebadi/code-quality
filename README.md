@@ -31,6 +31,7 @@ The skill uses the model your session is on; change it with `/model`. Results of
 | `fixed-url` | 3/3 | 3/3 | not run | not run |
 | `paired-values` | 5/5 | 3/3 | not run | not run |
 | `equal-but-unrelated` | 3/3 | 3/3 | not run | not run |
+| `unnamed-rule` | 5/5 | 3/3 | not run | not run |
 
 \* From earlier versions of the skill, before running the script became its first step.
 
@@ -90,6 +91,7 @@ make eval MODEL=claude-opus-5-6                 # another model
 | `fixed-url` | Two public addresses of other companies, the same in every environment | They are not reported |
 | `paired-values` | The large project, where a link lasts `2700` seconds in the code and "45 minutes" in a letter's `.txt` template | The two are reported together, with one source for both as the fix |
 | `equal-but-unrelated` | The large project, with `240` as an image width and as a shelf's size | They are not joined |
+| `unnamed-rule` | Two small files: a limit of `4` and a share of `0.35` with no name, next to `60`, `200` and `timeout=30` | The first two are reported, with a named constant or setting as the fix, and the others are not |
 
 Each case also fails if the session did not read the check's rules or got no output from its script.
 
@@ -106,6 +108,8 @@ is written in two places.
 rule. Before them, Haiku 5.5 passed 1 of 5: it read every `.py` file and never opened the letter.
 With them it passed 8 of 8, and also 8 of 8 with the "two literals must agree" rule deleted, so that
 rule is now a sentence in "the same fact is written in several places".
+`unnamed-rule` guards "a rule nobody can read" but does not show that the line is needed: Haiku 5.5
+passed 5 of 5 with it and 5 of 5 without it.
 
 ## Licence
 
