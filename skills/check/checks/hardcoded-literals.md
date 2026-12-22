@@ -8,14 +8,15 @@ The script runs Ruff and wemake-python-styleguide. Its output is candidates, and
 ## Report it when
 
 - **The same fact is written in several places**, and changing one without the others is a bug.
-- **Two literals must agree**, even when they look different: `range(4)` and `attempt == 3`,
-  `48000` and `"48k"`. For every number in a comparison or calculation, read the whole function
-  and look for its partner.
+  The copies can look different: `f"{number:06d}"` where a code is written and `code[:6]` where it
+  is read, another unit, or a sentence in a file the script lists under "Not searched". The fix is
+  one constant that the others are calculated or filled in from.
 - **The same rule is copied into another app or language**, such as a threshold in the backend and
   the frontend. For each threshold that decides what a user sees, search the whole repository
   for the rule, not only the path you were given.
 - **The same condition is repeated**, such as a query filter that decides who may see what. Five
-  or more copies deserve one helper, however clear each one is: a forgotten copy is a leak.
+  or more copies deserve one helper, however clear each one is: a forgotten copy is a leak. An
+  enum for the value inside it is not the fix, because every copy stays.
 - **A type or list of allowed values is defined more than once**: search for repeated `Literal[...]`,
   enums and tuples of the same strings, schemas included.
 - **It differs by environment or may change**: URLs, hosts, buckets, project ids, model names → config.

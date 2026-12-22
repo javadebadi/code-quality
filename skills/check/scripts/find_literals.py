@@ -32,6 +32,9 @@ BROKEN_FILE = "E999"
 # wemake's lowest allowed limit: it reports a string used more than this often in one file.
 MAX_STRING_USAGES = 1
 MAX_PLACES_SHOWN = 6
+MAX_OTHER_FILES_SHOWN = 40
+# Enough of a file to tell text from an image or an archive.
+SAMPLE_BYTES = 1024
 
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
 TEST_FOLDERS = {"tests", "test"}
@@ -55,6 +58,28 @@ def python_files(paths, include_tests):
                 continue
             found.add(file)
     return sorted(found)
+
+
+def other_files(paths):
+    """The text files next to the code that no linter here reads: templates, SQL, YAML."""
+    found = set()
+    for path in paths:
+        for file in path.rglob("*") if path.is_dir() else ():
+            parts = file.relative_to(path).parts
+            hidden = any(part.startswith(".") for part in parts)
+            if hidden or SKIPPED_FOLDERS & set(parts) or file.suffix == ".py":
+                continue
+            if file.is_file() and is_text(file):
+                found.add(file)
+    return sorted(found)
+
+
+def is_text(file):
+    try:
+        with file.open("rb") as opened:
+            return b"\0" not in opened.read(SAMPLE_BYTES)
+    except OSError:
+        return False
 
 
 def run(command):
@@ -116,7 +141,7 @@ def add_single_uses(strings, sources, place):
                 strings[text]["places"].append(place(name, lines[0]))
 
 
-def collect(files):
+def collect(files, others=()):
     names = [str(f.resolve()) for f in files]
     sources = {n: Path(n).read_text(encoding="utf-8", errors="replace").splitlines() for n in names}
     with ThreadPoolExecutor() as pool:
@@ -162,6 +187,7 @@ def collect(files):
             sorted(strings.items(), key=lambda s: (-len(s[1]["places"]), -s[1]["uses"]))
         ),
         "unread": unread,
+        "other_files": [shown(str(f.resolve())) for f in others],
     }
 
 
@@ -199,6 +225,13 @@ def print_report(found, top):
         hidden = len(places) - MAX_PLACES_SHOWN
         more = f" and {hidden} more" if hidden > 0 else ""
         print(f"{value}  {info['uses']} uses in {len(places)} files: {where}{more}")
+    if others := found["other_files"]:
+        print(f"\n## Not searched: other text files ({len(others)})")
+        print("They can state a number or a rule from the code above in other words.")
+        for name in others[:MAX_OTHER_FILES_SHOWN]:
+            print(f"  {name}")
+        if len(others) > MAX_OTHER_FILES_SHOWN:
+            print(f"  and {len(others) - MAX_OTHER_FILES_SHOWN} more")
 
 
 def main():
@@ -213,7 +246,7 @@ def main():
     files = python_files(options.paths, options.include_tests)
     if not files:
         parser.error("no Python files there")
-    found = collect(files)
+    found = collect(files, other_files(options.paths))
     if options.json:
         print(json.dumps(found, indent=2, ensure_ascii=False))
     else:
