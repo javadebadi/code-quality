@@ -19,7 +19,7 @@ Needs [uv](https://docs.astral.sh/uv/), which downloads the linters on first use
 ## Install
 
 ```
-claude plugin marketplace add ~/repos/code-quality
+claude plugin marketplace add javadebadi/code-quality
 claude plugin install code-quality@code-quality-tools
 ```
 
