@@ -1,0 +1,12 @@
+{
+  "name": "code-quality-tools",
+  "description": "Code quality checks for Claude Code",
+  "owner": { "name": "javadebadi" },
+  "plugins": [
+    {
+      "name": "code-quality",
+      "source": "./",
+      "description": "Code quality checks: ordinary linters find the candidates, Claude judges which ones matter."
+    }
+  ]
+}

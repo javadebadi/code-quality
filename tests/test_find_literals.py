@@ -1,0 +1,59 @@
+"""Runs the script the way the skill does, on a small sample."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT = Path(__file__).parent.parent / "scripts" / "find_literals.py"
+SAMPLE = '''
+API = "https://example.com/api"
+password = "hunter2hunter2"
+
+
+def f(attempts, status, price):
+    if attempts > 5:
+        return "published"
+    if status == "published":
+        return price * 1.25
+    return price > 77
+'''
+
+
+def scan(*args):
+    return subprocess.run(
+        [sys.executable, SCRIPT, *map(str, args)],
+        check=False, capture_output=True, text=True,
+    )
+
+
+def test_finds_each_kind_once(tmp_path):
+    (tmp_path / "sample.py").write_text(SAMPLE)
+    found = json.loads(scan(tmp_path, "--json").stdout)
+    assert {"5", "1.25", "77"} <= found["numbers"].keys()
+    assert len(found["numbers"]["77"]) == 1  # reported by both linters
+    assert found["strings"]["'published'"]["uses"] == 2
+    assert len(found["urls"]) == 1
+    assert found["risky"][0]["rule"] == "S105"
+
+
+def test_never_prints_a_secret(tmp_path):
+    (tmp_path / "sample.py").write_text(SAMPLE)
+    assert "hunter2" not in scan(tmp_path).stdout
+
+
+def test_skips_tests_unless_asked(tmp_path):
+    (tmp_path / "test_sample.py").write_text(SAMPLE)
+    assert scan(tmp_path).returncode != 0
+    assert scan(tmp_path, "--include-tests").returncode == 0
+
+
+def test_says_when_a_file_was_not_checked(tmp_path):
+    (tmp_path / "broken.py").write_text("def f(:\n")
+    assert "NOT CHECKED" in scan(tmp_path).stdout
+
+
+def test_clean_file(tmp_path):
+    (tmp_path / "clean.py").write_text("x = 1\n")
+    result = scan(tmp_path)
+    assert result.returncode == 0, result.stderr

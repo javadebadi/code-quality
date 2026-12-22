@@ -1,0 +1,6 @@
+{
+  "name": "code-quality",
+  "version": "0.1.0",
+  "description": "Code quality checks: ordinary linters find the candidates, Claude judges which ones matter.",
+  "author": { "name": "javadebadi" }
+}

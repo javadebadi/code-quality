@@ -1,0 +1,34 @@
+# code-quality
+
+A Claude Code plugin for checking the quality of existing code. Ordinary linters find the
+candidates; Claude reads the code around them and reports only those worth changing. It reports
+and does not edit.
+
+Needs [uv](https://docs.astral.sh/uv/), which downloads the linters on first use.
+
+## Use
+
+```
+/code-quality:check hardcoded-literals src/
+```
+
+| Check | Finds | Built on |
+|---|---|---|
+| `hardcoded-literals` | Numbers, strings and URLs that should be a constant, enum, setting or function (Python) | Ruff, wemake-python-styleguide |
+
+## Install
+
+```
+claude plugin marketplace add ~/repos/code-quality
+claude plugin install code-quality@code-quality-tools
+```
+
+To try it for one session without installing: `claude --plugin-dir ~/repos/code-quality`
+
+## Add a check
+
+1. Write `skills/check/checks/<name>.md`: how to find candidates, when to report, when to drop.
+2. Add a row to the table in `skills/check/SKILL.md`.
+3. If it needs a script, put it in `scripts/` with a test. Use an existing linter where there is one.
+
+`make check` lints, tests and validates the plugin.

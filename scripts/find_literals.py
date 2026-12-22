@@ -1,0 +1,200 @@
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""List hardcoded literals in Python code that may deserve a name.
+
+The detecting is done by Ruff and wemake-python-styleguide, run through uvx. This script only
+merges, groups and trims what they report. It never changes the code it reads.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+RUFF = "ruff@0.17.8"
+FLAKE8 = "flake8==7.5.0"
+WEMAKE = "wemake-python-styleguide==1.9.1"
+# flake8 parses with the Python it runs on, so this is the newest syntax it can read.
+FLAKE8_PYTHON = "3.13"
+
+RUFF_NUMBER = "PLR2004"
+# Hardcoded passwords, bind addresses and temp paths.
+RISKY = ("S104", "S105", "S106", "S107", "S108")
+WEMAKE_NUMBER = "WPS432"
+WEMAKE_STRING = "WPS226"
+BROKEN_FILE = "E999"
+# wemake's lowest allowed limit: it reports a string used more than this often in one file.
+MAX_STRING_USAGES = 1
+MAX_PLACES_SHOWN = 6
+
+SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
+TEST_FOLDERS = {"tests", "test"}
+
+STRING_MESSAGE = re.compile(r"over-use: (.*) (\d+) > \d+$", re.DOTALL)
+NUMBER_MESSAGE = re.compile(r"magic number: (.+)$")
+RUFF_NUMBER_MESSAGE = re.compile(r"replacing `(.+?)` with")
+URL = re.compile(r"""https?://[^\s"'`<>)]+""")
+
+
+def python_files(paths, include_tests):
+    found = set()
+    for path in paths:
+        if path.is_file():
+            found.add(path)
+            continue
+        for file in path.rglob("*.py"):
+            folders = set(file.relative_to(path).parts[:-1])
+            is_test = folders & TEST_FOLDERS or file.name.startswith("test_")
+            if folders & SKIPPED_FOLDERS or (is_test and not include_tests):
+                continue
+            found.add(file)
+    return sorted(found)
+
+
+def run(command):
+    done = subprocess.run(command, check=False, capture_output=True, text=True)
+    # Both linters exit 1 when they find something; anything above that is a failure.
+    if done.returncode > 1 or (done.returncode == 1 and not done.stdout):
+        sys.exit(f"{' '.join(command[:4])} failed:\n{done.stderr[-2000:]}")
+    return done.stdout
+
+
+def ruff_findings(files):
+    command = ["uvx", RUFF, "check", "--isolated", "--no-cache", "--output-format=json"]
+    report = run([*command, f"--select={','.join((RUFF_NUMBER, *RISKY))}", "--", *files])
+    return [
+        {"file": f["filename"], "line": f["location"]["row"], "rule": f["code"] or "syntax",
+         "text": f["message"]}
+        for f in json.loads(report)
+    ]
+
+
+def wemake_findings(files):
+    command = ["uvx", "--python", FLAKE8_PYTHON, "--from", FLAKE8, "--with", WEMAKE, "flake8"]
+    report = run([
+        *command, "--isolated", f"--select={WEMAKE_NUMBER},{WEMAKE_STRING},{BROKEN_FILE}",
+        f"--max-string-usages={MAX_STRING_USAGES}",
+        "--format=%(path)s\t%(row)d\t%(code)s\t%(text)s", "--", *files,
+    ])
+    findings = []
+    for line in report.splitlines():
+        parts = line.split("\t", 3)
+        if len(parts) == 4 and parts[1].isdigit():
+            findings.append(
+                {"file": parts[0], "line": int(parts[1]), "rule": parts[2], "text": parts[3]}
+            )
+        elif findings:  # a message that ran over several lines
+            findings[-1]["text"] += "\n" + line
+    return findings
+
+
+def collect(files):
+    names = [str(f.resolve()) for f in files]
+    sources = {n: Path(n).read_text(encoding="utf-8", errors="replace").splitlines() for n in names}
+    with ThreadPoolExecutor() as pool:
+        ruff, wemake = pool.submit(ruff_findings, names), pool.submit(wemake_findings, names)
+        findings = ruff.result() + wemake.result()
+
+    def place(file, line):
+        source = sources[file]
+        code = source[line - 1].strip() if 0 < line <= len(source) else ""
+        return {"file": shown(file), "line": line, "code": code}
+
+    numbers, strings = defaultdict(dict), defaultdict(lambda: {"uses": 0, "places": []})
+    risky, unread = [], []
+    for f in findings:
+        where = place(f["file"], f["line"])
+        if f["rule"] == WEMAKE_STRING and (match := STRING_MESSAGE.search(f["text"])):
+            strings[match[1]]["uses"] += int(match[2])
+            strings[match[1]]["places"].append(where)
+        elif f["rule"] in {WEMAKE_NUMBER, RUFF_NUMBER}:
+            pattern = NUMBER_MESSAGE if f["rule"] == WEMAKE_NUMBER else RUFF_NUMBER_MESSAGE
+            match = pattern.search(f["text"])
+            # Both tools can report the same number on the same line: keep it once.
+            numbers[match[1] if match else "?"][f["file"], f["line"]] = where
+        elif f["rule"] in RISKY:
+            # The message and the line can both hold the secret itself, so neither is shown.
+            risky.append({"file": where["file"], "line": where["line"], "rule": f["rule"]})
+        else:
+            unread.append({**where, "rule": f["rule"], "text": f["text"]})
+
+    urls = [
+        place(name, number)
+        for name, lines in sources.items()
+        for number, line in enumerate(lines, 1)
+        if URL.search(line) and not line.lstrip().startswith("#")
+    ]
+    return {
+        "files": len(files),
+        "risky": risky,
+        "urls": urls,
+        "numbers": {value: list(places.values()) for value, places in numbers.items()},
+        "strings": dict(
+            sorted(strings.items(), key=lambda s: (-len(s[1]["places"]), -s[1]["uses"]))
+        ),
+        "unread": unread,
+    }
+
+
+def shown(file):
+    path = Path(file)
+    return str(path.relative_to(Path.cwd())) if path.is_relative_to(Path.cwd()) else file
+
+
+def print_report(found, top):
+    def line(p):
+        print(f"  {p['file']}:{p['line']}  {p['code'][:120]}")
+
+    print(f"{found['files']} files read")
+    if found["unread"]:
+        print(f"\n## NOT CHECKED: files the linters could not parse ({len(found['unread'])})")
+        for p in found["unread"]:
+            print(f"  {p['file']}:{p['line']}  {p['rule']} {p['text']}")
+    print(f"\n## Possible secrets, bind addresses, temp paths ({len(found['risky'])})")
+    for p in found["risky"]:
+        print(f"  {p['file']}:{p['line']}  {p['rule']}")
+    print(f"\n## URLs ({len(found['urls'])} lines, docstrings included)")
+    for p in found["urls"]:
+        line(p)
+    print(f"\n## Numbers ({sum(map(len, found['numbers'].values()))} places)")
+    for value, places in sorted(found["numbers"].items(), key=lambda n: -len(n[1])):
+        print(f"{value}  ({len(places)})")
+        for p in places:
+            line(p)
+    strings = list(found["strings"].items())
+    print(f"\n## Repeated strings ({len(strings)}, first {min(top, len(strings))} shown)")
+    print("First use in each file. A string used once per file is not counted.")
+    for value, info in strings[:top]:
+        places = info["places"]
+        where = ", ".join(f"{p['file']}:{p['line']}" for p in places[:MAX_PLACES_SHOWN])
+        hidden = len(places) - MAX_PLACES_SHOWN
+        more = f" and {hidden} more" if hidden > 0 else ""
+        print(f"{value}  {info['uses']} uses in {len(places)} files: {where}{more}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", nargs="+", type=Path)
+    parser.add_argument("--top", type=int, default=40, help="repeated strings to show")
+    parser.add_argument("--include-tests", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    options = parser.parse_args()
+    if missing := [str(p) for p in options.paths if not p.exists()]:
+        parser.error(f"no such path: {', '.join(missing)}")
+    files = python_files(options.paths, options.include_tests)
+    if not files:
+        parser.error("no Python files there")
+    found = collect(files)
+    if options.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+    else:
+        print_report(found, options.top)
+
+
+if __name__ == "__main__":
+    main()
