@@ -1,6 +1,0 @@
-Hello {name},
-
-Open this link to sign in to the library:
-{link}
-
-It works for 45 minutes. If you did not ask for it, you can ignore this letter.

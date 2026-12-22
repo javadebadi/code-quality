@@ -1,3 +1,0 @@
-Hello {name},
-
-{title} is waiting for you at the desk.
