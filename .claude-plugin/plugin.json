@@ -1,5 +1,7 @@
 {
   "name": "code-quality",
   "description": "Code quality checks: ordinary linters find the candidates, Claude judges which ones matter.",
-  "author": { "name": "javadebadi" }
+  "author": { "name": "javadebadi" },
+  "repository": "https://github.com/javadebadi/code-quality",
+  "license": "MIT"
 }
