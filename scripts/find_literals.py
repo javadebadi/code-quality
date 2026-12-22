@@ -8,6 +8,7 @@ merges, groups and trims what they report. It never changes the code it reads.
 """
 
 import argparse
+import ast
 import json
 import re
 import subprocess
@@ -93,6 +94,28 @@ def wemake_findings(files):
     return findings
 
 
+def string_lines(source):
+    """Where each string is written in a file: {string: [line, ...]}."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return {}  # reported by the linters as a file they could not parse
+    lines = defaultdict(list)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            lines[repr(node.value)].append(node.lineno)
+    return lines
+
+
+def add_single_uses(strings, sources, place):
+    """wemake counts file by file, so it misses a file that uses a repeated string only once."""
+    for name, source in sources.items():
+        for text, lines in string_lines("\n".join(source)).items():
+            if len(lines) == 1 and text in strings:
+                strings[text]["uses"] += 1
+                strings[text]["places"].append(place(name, lines[0]))
+
+
 def collect(files):
     names = [str(f.resolve()) for f in files]
     sources = {n: Path(n).read_text(encoding="utf-8", errors="replace").splitlines() for n in names}
@@ -123,6 +146,7 @@ def collect(files):
         else:
             unread.append({**where, "rule": f["rule"], "text": f["text"]})
 
+    add_single_uses(strings, sources, place)
     urls = [
         place(name, number)
         for name, lines in sources.items()
@@ -168,7 +192,7 @@ def print_report(found, top):
             line(p)
     strings = list(found["strings"].items())
     print(f"\n## Repeated strings ({len(strings)}, first {min(top, len(strings))} shown)")
-    print("First use in each file. A string used once per file is not counted.")
+    print("First use in each file. A string never used twice in one file is not listed.")
     for value, info in strings[:top]:
         places = info["places"]
         where = ", ".join(f"{p['file']}:{p['line']}" for p in places[:MAX_PLACES_SHOWN])

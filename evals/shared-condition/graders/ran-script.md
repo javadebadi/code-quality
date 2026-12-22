@@ -1,7 +1,7 @@
 ---
-type: tool_used
-tool: Bash
-input_match: 'find_literals\.py'
-min: 1
+type: regex
+target: trace
+pattern: '## Repeated strings \('
+match: contains
 ---
-The skill's own script was run.
+The script's own output is in the session: it was run, and it worked.

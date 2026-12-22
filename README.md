@@ -40,22 +40,26 @@ To try it for one session without installing: `claude --plugin-dir ~/repos/code-
 ## Test the judging
 
 `make check` tests the script. `make eval` tests what Claude does with it: headless Claude runs
-the skill on the small projects in `evals/` and the reports are graded. It costs money (about $1
-and one minute for everything), so it is not part of `make check`.
+the skill on the small projects in `evals/`, and a stronger model grades the reports. It runs on
+Sonnet 5.6, because the skill has to work there and not only on a larger model. It costs money
+(about $1 and two minutes for everything), so it is not part of `make check`.
 
 ```
-make eval                                 # every case, 3 runs each
-make eval RUNS=1 CASE=repeated-condition  # a quick try of one case
+make eval                                       # every case, 3 runs each
+make eval RUNS=1 CASE=repeated-condition        # a quick try of one case
+make eval MODEL=claude-opus-5-6                 # another model
 ```
 
 | Case | The project | Passes when |
 |---|---|---|
-| `repeated-condition` | One access filter copied into 6 queries | It is reported, with one shared helper as the fix |
-| `shared-condition` | The same project with the filter in one helper | It is not reported |
+| `repeated-condition` | One access filter copied into 6 queries, nothing else wrong | It is reported, with one shared helper as the fix |
+| `repeated-condition-large` | 11 files: the filter copied 7 times, among other problems | The same |
+| `shared-condition` | The small project with the filter in one helper | It is not reported |
 
-Each case also fails if the session did not read the check's rules or run its script.
+Each case also fails if the session did not read the check's rules or got no output from its script.
 
 To add a case, copy a folder: `project/` is the sample, `prompt.md` the request, `graders/` what
-must be true of the report. To learn whether a rule matters, delete it and run its case again: if
-it still passes, the case does not prove the rule. `repeated-condition` still passes without its
-rule, so it protects the behaviour and does not prove the rule.
+must be true of the report. To learn whether a rule matters, delete it and run its case several
+times: if the case passes as often as before, it does not test the rule.
+`repeated-condition-large` is the case that tests the "same condition is repeated" rule. The small
+one passes without it.
