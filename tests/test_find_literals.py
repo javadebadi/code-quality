@@ -65,3 +65,16 @@ def test_clean_file(tmp_path):
     (tmp_path / "clean.py").write_text("x = 1\n")
     result = scan(tmp_path)
     assert result.returncode == 0, result.stderr
+
+
+def test_names_the_text_files_it_did_not_search(tmp_path):
+    (tmp_path / "clean.py").write_text("x = 1\n")
+    (tmp_path / "letters").mkdir()
+    (tmp_path / "letters/late.txt").write_text("You have 45 minutes.\n")
+    (tmp_path / "cover.png").write_bytes(b"\x89PNG\r\n\0\0")
+    (tmp_path / ".env").write_text("KEY=1\n")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules/index.js").write_text("1\n")
+    names = json.loads(scan(tmp_path, "--json").stdout)["other_files"]
+    assert [Path(name).name for name in names] == ["late.txt"]
+    assert "late.txt" in scan(tmp_path).stdout

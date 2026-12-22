@@ -1,0 +1,4 @@
+Hello {name},
+
+Your library card is ready. Bring something with your address on it the first
+time you visit.

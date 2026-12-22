@@ -31,9 +31,11 @@ still cannot, read the files yourself, and say first in the report that the scri
 
 ## Steps
 
-1. Read the project's own rules first: its `CLAUDE.md` and any code standards file it names.
-   They win over this skill's defaults.
-2. Read the check's rules, then run its command to get candidates.
+1. Before anything else, with no looking around first: read the check's rules,
+   `${CLAUDE_SKILL_DIR}/checks/<check-name>.md`, and run its command on the path as it was given.
+   The rules decide what to report; the command says what is there, and gives the candidates.
+2. Read the project's own rules: its `CLAUDE.md` and any code standards file it names. They win
+   over this skill's defaults.
 3. Open the code around each candidate you might report. Never judge from the script's line alone.
 4. Report. **Do not edit code** unless the user asks after seeing the report.
 
