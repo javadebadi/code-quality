@@ -37,6 +37,14 @@ def test_finds_each_kind_once(tmp_path):
     assert found["risky"][0]["rule"] == "S105"
 
 
+def test_lists_a_file_that_uses_a_repeated_string_once(tmp_path):
+    (tmp_path / "twice.py").write_text('a = f("open")\nb = g("open")\n')
+    (tmp_path / "once.py").write_text('c = h("open")\n')
+    found = json.loads(scan(tmp_path, "--json").stdout)["strings"]["'open'"]
+    assert found["uses"] == 3
+    assert {Path(p["file"]).name for p in found["places"]} == {"twice.py", "once.py"}
+
+
 def test_never_prints_a_secret(tmp_path):
     (tmp_path / "sample.py").write_text(SAMPLE)
     assert "hunter2" not in scan(tmp_path).stdout
