@@ -52,6 +52,14 @@ is not part of `make check`.
 Instructions in `skills/check/checks/` are added one at a time: plant the problem in the project, run
 the test without the instruction, then add the instruction and keep it only if the score improves.
 
+```
+make eval                             # Haiku 5.5, 5 runs
+make eval MODEL=claude-sonnet-5-6     # another model
+```
+
+The project is `evals/hardcoded-literals/project/`. Each file in `graders/` is one line of the answer
+key: a planted problem that must be reported, or values that must not be.
+
 ## Licence
 
 [MIT](LICENSE)

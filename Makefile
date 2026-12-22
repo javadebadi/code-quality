@@ -6,11 +6,11 @@ check:
 
 # Runs the skill in headless Claude on the sample projects in evals/. Costs money.
 # RUNS=1 for a quick try, CASE=<name> for one case, MODEL=<id> for another model.
-RUNS ?= 3
+RUNS ?= 5
 CASE ?= *
-# The skill has to work on this model, not only on a stronger one.
-MODEL ?= claude-sonnet-5-6
-JUDGE ?= claude-opus-5-6
+# The skill has to work on this model, the smallest, not only on a stronger one.
+MODEL ?= claude-haiku-5-5
+JUDGE ?= claude-sonnet-5-6
 .PHONY: eval
 eval:
 	claude plugin eval . --scaffold --trust-plugin --ablation none --no-publish \
