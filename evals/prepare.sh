@@ -5,4 +5,4 @@ set -euo pipefail
 case_folder=$1
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cp -R "$case_folder/project/." .
-uv run --no-project "$here/../scripts/find_literals.py" . > /dev/null
+uv run --no-project "$here/../skills/check/scripts/find_literals.py" . > /dev/null

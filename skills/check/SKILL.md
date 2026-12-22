@@ -2,24 +2,38 @@
 name: check
 description: Check existing source code for quality problems and report them, without editing. Use when the user asks for a code quality check, or asks about hardcoded values, magic numbers, repeated strings, or literals that should be a constant, enum, setting or function. Not for finding bugs in a diff.
 argument-hint: "[check-name] <path>"
+allowed-tools: Bash(uv run --no-project "${CLAUDE_SKILL_DIR}/scripts/find_literals.py" *)
 ---
 
 # Code quality check
 
 Arguments: `$ARGUMENTS` - an optional check name, then a file or folder.
 
-| Check | Looks for | Instructions |
+| Check | Looks for | Rules |
 |---|---|---|
 | `hardcoded-literals` | Values that should have a name or live in config (Python) | [checks/hardcoded-literals.md](checks/hardcoded-literals.md) |
 
 No check named: run every check in the table. No path given: ask for one, unless the
 conversation makes it obvious.
 
+## Commands
+
+`hardcoded-literals`:
+
+```bash
+uv run --no-project "${CLAUDE_SKILL_DIR}/scripts/find_literals.py" <path>...
+```
+
+Run a check's command exactly as written, as a command of its own: joined to others with `;`, `&&`
+or `|`, one part without permission blocks the whole line. A refusal applies to that one line, not
+to every command, so run the check's command alone before concluding that it cannot run. If it
+still cannot, read the files yourself, and say first in the report that the script did not run.
+
 ## Steps
 
 1. Read the project's own rules first: its `CLAUDE.md` and any code standards file it names.
    They win over this skill's defaults.
-2. Read the check's file and run its script to get candidates.
+2. Read the check's rules, then run its command to get candidates.
 3. Open the code around each candidate you might report. Never judge from the script's line alone.
 4. Report. **Do not edit code** unless the user asks after seeing the report.
 
