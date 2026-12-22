@@ -23,6 +23,10 @@ claude plugin marketplace add javadebadi/code-quality
 claude plugin install code-quality@code-quality-tools
 ```
 
+Updates: `claude plugin update code-quality@code-quality-tools`, or turn on auto-update for the
+marketplace in `/plugin` > Marketplaces. The plugin has no `version` on purpose: with one, new
+commits would not reach anyone until it was raised.
+
 To try it for one session without installing: `claude --plugin-dir ~/repos/code-quality`
 
 ## Add a check
