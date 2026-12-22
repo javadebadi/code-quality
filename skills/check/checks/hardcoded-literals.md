@@ -1,14 +1,7 @@
 # hardcoded-literals
 
-```bash
-uv run --no-project "${CLAUDE_PLUGIN_ROOT}/scripts/find_literals.py" <path>...
-```
-
-Run it as a command of its own, never joined to others with `;` or `&&`: one part without
-permission blocks the whole line. If it could not run, say so first in the report.
-
-Options: `--top N` (strings shown, default 40), `--include-tests`, `--json`.
-If `${CLAUDE_PLUGIN_ROOT}` was not filled in, the script is at `../../../scripts/` from this file.
+The command is in `SKILL.md`. Options: `--top N` (strings shown, default 40), `--include-tests`,
+`--json`.
 
 The script runs Ruff and wemake-python-styleguide. Its output is candidates, and most are fine.
 

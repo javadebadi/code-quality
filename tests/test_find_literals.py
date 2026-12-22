@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).parent.parent / "scripts" / "find_literals.py"
+SCRIPT = Path(__file__).parent.parent / "skills/check/scripts/find_literals.py"
 SAMPLE = '''
 API = "https://example.com/api"
 password = "hunter2hunter2"

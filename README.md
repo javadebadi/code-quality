@@ -51,7 +51,8 @@ To try it for one session without installing: `claude --plugin-dir ~/repos/code-
 
 1. Write `skills/check/checks/<name>.md`: how to find candidates, when to report, when to drop.
 2. Add a row to the table in `skills/check/SKILL.md`.
-3. If it needs a script, put it in `scripts/` with a test. Use an existing linter where there is one.
+3. If it needs a script, put it in `skills/check/scripts/` with a test, and its command in
+   `SKILL.md`, in the text and in `allowed-tools`. Use an existing linter where there is one.
 
 `make check` lints, tests and validates the plugin.
 
