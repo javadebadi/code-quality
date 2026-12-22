@@ -19,19 +19,25 @@ Needs [uv](https://docs.astral.sh/uv/), which downloads the linters on first use
 ## Which model to use
 
 The skill uses the model your session is on; change it with `/model`. Results of `make eval` on
-2026-12-22, for the skill as of commit `340b7a2`, graded by Opus 5.6:
+2026-12-22, 3 runs per case, graded by Opus 5.6:
 
-| Model | `repeated-condition` | `repeated-condition-large` | `shared-condition` | Cost of the 9 runs | Verdict |
-|---|---|---|---|---|---|
-| Sonnet 5.6 | 3/3 | 3/3 | 3/3 | $1.07 | **Works, recommended** |
-| Opus 5.6 | 3/3 | 3/3 | 3/3 | $1.74 | **Works** |
-| Haiku 5.5 | 0/3 | 0/3 | 1/3, not a real pass | $0.17 | **Does not work yet** |
+| Case | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.6 | Opus 5.6 |
+|---|---|---|---|---|
+| `repeated-condition` | 2/3 | 3/3 | 3/3 * | 3/3 * |
+| `repeated-condition-large` | 2/3 | 3/3 | 3/3 * | 3/3 * |
+| `shared-condition` | 3/3 | 1/3 | 3/3 * | 3/3 * |
+| `url-in-config` | 2/3 | not run | 2/3 | not run |
+| `url-missing-from-config` | 3/3 | not run | not run | not run |
+| `fixed-url` | 3/3 | not run | 3/3 | not run |
 
-Haiku stopped after a command was refused and never checked the code, so this does not show whether
-it could find the problems. Its one pass is a gap in the tests: an empty report reports nothing
-wrong, and `ran-script` was satisfied by the script's source code.
+\* From commit `340b7a2`, before the script's command moved into `SKILL.md`.
 
-Three small samples are not a guarantee. Run `make eval MODEL=<id>` again after changing the skill,
+**Sonnet 5.6 is recommended.** Its one failure is a report that found the URL but preferred another
+fix; the grader has since been reworded to accept that, and not run again. All three Haiku failures
+are runs where Bash was refused, so the script did not run. The two Sonnet 5.5 failures reported
+nothing false, but had not opened the code.
+
+These small samples are not a guarantee. Run `make eval MODEL=<id>` again after changing the skill,
 and update this table.
 
 ## Install
@@ -61,7 +67,7 @@ To try it for one session without installing: `claude --plugin-dir ~/repos/code-
 `make check` tests the script. `make eval` tests what Claude does with it: headless Claude runs
 the skill on the small projects in `evals/`, and a stronger model grades the reports. It runs on
 Sonnet 5.6, because the skill has to work there and not only on a larger model. It costs money
-(about $1 and two minutes for everything), so it is not part of `make check`.
+(about $2 for everything), so it is not part of `make check`.
 
 ```
 make eval                                       # every case, 3 runs each
@@ -85,6 +91,7 @@ must be true of the report. To learn whether a rule matters, delete it and run i
 times: if the case passes as often as before, it does not test the rule.
 `repeated-condition-large` is the case that tests the "same condition is repeated" rule. The small
 one passes without it.
-`url-missing-from-config` is meant to test the "differs by environment" rule; it has not been run
-yet. `url-in-config` does not test it: with the rule deleted, Sonnet 5.6 still found the URL in 3 of
-3 runs, because it is written in two places.
+`url-missing-from-config` is the case for the "differs by environment" rule: Haiku 5.5 passed 3 of 3
+with the rule and 1 of 3 without it (in one of the failures the script did not run). `url-in-config`
+does not test the rule: with it deleted, Sonnet 5.6 still found the URL in 3 of 3 runs, because it
+is written in two places.
