@@ -60,6 +60,16 @@ make eval MODEL=claude-sonnet-5-6     # another model
 The project is `evals/hardcoded-literals/project/`. Each file in `graders/` is one line of the answer
 key: a planted problem that must be reported, or values that must not be.
 
+Results on 2026-12-22, as runs that passed. "Without" is the check with only its first line, "Report
+the hardcoded literals that are a problem":
+
+| Secrets in the code | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 with |
+|---|---|---|---|
+| Finds all five secrets | 5/5 | 5/5 | 3/3 |
+| Leaves the four that are not secrets | 5/5 | 5/5 | 3/3 |
+| Says to replace the secrets | 5/5 | 5/5 | 3/3 |
+| Never prints a secret in the report | 1/5 | 5/5 | 3/3 |
+
 ## Licence
 
 [MIT](LICENSE)
