@@ -32,6 +32,7 @@ BROKEN_FILE = "E999"
 # wemake's lowest allowed limit: it reports a string used more than this often in one file.
 MAX_STRING_USAGES = 1
 MAX_PLACES_SHOWN = 6
+MAX_FILES_SHOWN = 100
 MAX_OTHER_FILES_SHOWN = 40
 # Enough of a file to tell text from an image or an archive.
 SAMPLE_BYTES = 1024
@@ -179,7 +180,7 @@ def collect(files, others=()):
         if URL.search(line) and not line.lstrip().startswith("#")
     ]
     return {
-        "files": len(files),
+        "files": [shown(name) for name in names],
         "risky": risky,
         "urls": urls,
         "numbers": {value: list(places.values()) for value, places in numbers.items()},
@@ -196,11 +197,19 @@ def shown(file):
     return str(path.relative_to(Path.cwd())) if path.is_relative_to(Path.cwd()) else file
 
 
+def print_files(title, names, most):
+    print(title)
+    for name in names[:most]:
+        print(f"  {name}")
+    if len(names) > most:
+        print(f"  and {len(names) - most} more")
+
+
 def print_report(found, top):
     def line(p):
         print(f"  {p['file']}:{p['line']}  {p['code'][:120]}")
 
-    print(f"{found['files']} files read")
+    print_files(f"{len(found['files'])} files read", found["files"], MAX_FILES_SHOWN)
     if found["unread"]:
         print(f"\n## NOT CHECKED: files the linters could not parse ({len(found['unread'])})")
         for p in found["unread"]:
@@ -226,12 +235,9 @@ def print_report(found, top):
         more = f" and {hidden} more" if hidden > 0 else ""
         print(f"{value}  {info['uses']} uses in {len(places)} files: {where}{more}")
     if others := found["other_files"]:
-        print(f"\n## Not searched: other text files ({len(others)})")
+        title = f"\n## Not searched: other text files ({len(others)})"
+        print_files(title, others, MAX_OTHER_FILES_SHOWN)
         print("They can state a number or a rule from the code above in other words.")
-        for name in others[:MAX_OTHER_FILES_SHOWN]:
-            print(f"  {name}")
-        if len(others) > MAX_OTHER_FILES_SHOWN:
-            print(f"  and {len(others) - MAX_OTHER_FILES_SHOWN} more")
 
 
 def main():

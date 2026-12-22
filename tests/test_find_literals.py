@@ -78,3 +78,8 @@ def test_names_the_text_files_it_did_not_search(tmp_path):
     names = json.loads(scan(tmp_path, "--json").stdout)["other_files"]
     assert [Path(name).name for name in names] == ["late.txt"]
     assert "late.txt" in scan(tmp_path).stdout
+
+
+def test_names_the_files_it_read(tmp_path):
+    (tmp_path / "clean.py").write_text("x = 1\n")
+    assert "clean.py" in scan(tmp_path).stdout
