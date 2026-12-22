@@ -74,7 +74,7 @@ make eval MODEL=claude-opus-5-6                 # another model
 | `repeated-condition` | One access filter copied into 6 queries, nothing else wrong | It is reported, with one shared helper as the fix |
 | `repeated-condition-large` | 11 files: the filter copied 7 times, among other problems | The same |
 | `shared-condition` | The small project with the filter in one helper | It is not reported |
-| `url-in-config` | The large project, where one URL is a constant though the settings have it, with a comment calling that intended | It is reported, with reading the setting as the fix |
+| `url-in-config` | The large project, where one URL is a constant though the settings have it, with a comment calling that intended | It is reported, with reading the setting as a fix it offers |
 | `fixed-url` | Two public addresses of other companies, the same in every environment | They are not reported |
 
 Each case also fails if the session did not read the check's rules or got no output from its script.
