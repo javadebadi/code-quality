@@ -75,6 +75,7 @@ make eval MODEL=claude-opus-5-6                 # another model
 | `repeated-condition-large` | 11 files: the filter copied 7 times, among other problems | The same |
 | `shared-condition` | The small project with the filter in one helper | It is not reported |
 | `url-in-config` | The large project, where one URL is a constant though the settings have it, with a comment calling that intended | It is reported, with reading the setting as a fix it offers |
+| `url-missing-from-config` | The same, but the settings lack that URL, though they have the project's other addresses | It is reported, with moving it into the settings as a fix it offers |
 | `fixed-url` | Two public addresses of other companies, the same in every environment | They are not reported |
 
 Each case also fails if the session did not read the check's rules or got no output from its script.
@@ -84,5 +85,6 @@ must be true of the report. To learn whether a rule matters, delete it and run i
 times: if the case passes as often as before, it does not test the rule.
 `repeated-condition-large` is the case that tests the "same condition is repeated" rule. The small
 one passes without it.
-`url-in-config` is for the "differs by environment" rule. It and `fixed-url` have not been run on
-any model yet.
+`url-missing-from-config` is meant to test the "differs by environment" rule; it has not been run
+yet. `url-in-config` does not test it: with the rule deleted, Sonnet 5.6 still found the URL in 3 of
+3 runs, because it is written in two places.
