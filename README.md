@@ -51,7 +51,12 @@ Updates: `claude plugin update code-quality@code-quality-tools`, or turn on auto
 marketplace in `/plugin` > Marketplaces. The plugin has no `version` on purpose: with one, new
 commits would not reach anyone until it was raised.
 
-To try it for one session without installing: `claude --plugin-dir ~/repos/code-quality`
+To try it for one session without installing:
+
+```
+git clone https://github.com/javadebadi/code-quality
+claude --plugin-dir ./code-quality
+```
 
 ## Add a check
 
@@ -95,3 +100,7 @@ one passes without it.
 with the rule and 1 of 3 without it (in one of the failures the script did not run). `url-in-config`
 does not test the rule: with it deleted, Sonnet 5.6 still found the URL in 3 of 3 runs, because it
 is written in two places.
+
+## Licence
+
+[MIT](LICENSE)
