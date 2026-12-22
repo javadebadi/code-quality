@@ -1,0 +1,5 @@
+# What the production deployment uses.
+site_url: https://library.example.org
+covers_url: https://covers.example.org/
+mail_api: https://mail.example.net/v2/send
+loan_days: 21

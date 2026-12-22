@@ -74,6 +74,8 @@ make eval MODEL=claude-opus-5-6                 # another model
 | `repeated-condition` | One access filter copied into 6 queries, nothing else wrong | It is reported, with one shared helper as the fix |
 | `repeated-condition-large` | 11 files: the filter copied 7 times, among other problems | The same |
 | `shared-condition` | The small project with the filter in one helper | It is not reported |
+| `url-in-config` | The large project, where one URL is a constant though the settings have it, with a comment calling that intended | It is reported, with reading the setting as the fix |
+| `fixed-url` | Two public addresses of other companies, the same in every environment | They are not reported |
 
 Each case also fails if the session did not read the check's rules or got no output from its script.
 
@@ -82,3 +84,5 @@ must be true of the report. To learn whether a rule matters, delete it and run i
 times: if the case passes as often as before, it does not test the rule.
 `repeated-condition-large` is the case that tests the "same condition is repeated" rule. The small
 one passes without it.
+`url-in-config` is for the "differs by environment" rule. It and `fixed-url` have not been run on
+any model yet.
