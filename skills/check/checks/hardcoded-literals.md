@@ -219,3 +219,22 @@ price *= settings.summer_factor  # better
 - **Leave it alone** when nothing says that it changes. A constant is enough then, because too many
   settings is a problem too.
 - **Fix:** a setting, a config file or the database. Do not suggest a constant: it still needs a release.
+
+## A result typed in instead of calculated
+
+Somebody worked a number out by hand and typed the result. What it was worked out from changes, and the
+number stays the same.
+
+```python
+NIGHTS = ("fri", "sat", "sun")
+price_per_night = total / 3             # problem
+price_per_night = total / len(NIGHTS)   # better
+```
+
+- **Find it:** for every number, ask if the code could work it out: the length of a list, two constants
+  multiplied, a time of hours or days in seconds. A good name does not clear it: nobody can see that
+  `KEY_LIFETIME_SECONDS = 259200` is three days, or that a digit in it is wrong.
+- **Leave it alone** when it does not follow from anything else in the code, or when everybody knows
+  it, such as `SECONDS_PER_HOUR = 3600`. A few minutes in seconds are easy to read too, so
+  `WAIT_SECONDS = 300` stays as it is.
+- **Fix:** write the calculation, such as `len(NIGHTS)` or `3 * 24 * 60 * 60`.
