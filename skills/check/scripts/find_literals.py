@@ -209,6 +209,7 @@ def print_report(found, top):
     def line(p):
         print(f"  {p['file']}:{p['line']}  {p['code'][:120]}")
 
+    print(f"Paths start at {Path.cwd()}")
     print_files(f"{len(found['files'])} files read", found["files"], MAX_FILES_SHOWN)
     if found["unread"]:
         print(f"\n## NOT CHECKED: files the linters could not parse ({len(found['unread'])})")

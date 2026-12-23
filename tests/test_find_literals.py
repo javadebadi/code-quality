@@ -82,4 +82,6 @@ def test_names_the_text_files_it_did_not_search(tmp_path):
 
 def test_names_the_files_it_read(tmp_path):
     (tmp_path / "clean.py").write_text("x = 1\n")
-    assert "clean.py" in scan(tmp_path).stdout
+    shown = scan(tmp_path).stdout
+    assert "clean.py" in shown
+    assert f"Paths start at {Path.cwd()}" in shown
