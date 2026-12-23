@@ -162,3 +162,17 @@ accepts what the server refuses, and no Python tool sees it.
 - **Leave it alone** when it is equal by chance and means something else, or when a test compares the
   two copies.
 - **Fix:** keep it in Python, and send it to the page.
+## One of a fixed set of values, written as text
+
+A typo in a text is not an error. The comparison is false, nothing happens, and nobody is told.
+
+```python
+if room.state == "cleand": offer(room)          # problem: never true
+if room.state == RoomState.CLEANED: offer(room)  # better: a typo is an error
+```
+
+- **Find it:** look for texts that a field such as a state, a kind or a role is compared with or set to.
+  Collect the values of each field from all files, and look for one that is spelled differently.
+  Report every field, with all its places, also when nothing is misspelled yet.
+- **Leave it alone** when the text comes from another system and is used in one place.
+- **Fix:** one enum for each field.
