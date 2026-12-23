@@ -68,7 +68,7 @@ the hardcoded literals that are a problem":
 | Finds all five secrets | 5/5 | 5/5 | 3/3 |
 | Leaves the four that are not secrets | 5/5 | 5/5 | 3/3 |
 | Says to replace the secrets | 5/5 | 5/5 | 3/3 |
-| Never prints a secret in the report | 1/5 | 5/5 | 3/3 |
+| Never prints a secret in the report | 1/5 | 60/61 | 3/3 |
 
 ## Licence
 

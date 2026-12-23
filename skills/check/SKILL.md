@@ -43,7 +43,7 @@ still cannot, read the files yourself, and say first in the report that the scri
 
 Order findings by what they would cost if left alone. For each one give:
 
-- `path:line` and the literal
+- `path:line` and the literal; for a secret, its name and never its value
 - why it matters here: what breaks, or what has to be changed in several places
 - the fix: the name and where it should live, reusing an existing constant or enum if there is one
 
