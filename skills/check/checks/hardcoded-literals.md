@@ -130,3 +130,20 @@ FREE_CANCELLATION_DAYS = 14   # better
   what the value is, not what it is for. The script lists such names, but not all of them.
 - **Leave it alone** when the name says something that never changes, such as `MINUTES_PER_HOUR`.
 - **Fix:** rename it after what the value is for.
+## The same condition repeated
+
+Several places ask the same question, each with its own copy of the condition. One copy is changed, or
+was never complete, and then the places give different answers.
+
+```python
+if guest.paid and guest.nights >= 3: print_voucher(guest)   # desk.py
+if guest.nights >= 3: show_voucher(guest)                   # website.py: problem, `paid` is missing
+if guest.earned_voucher: ...                                # better, in both
+```
+
+- **Find it:** the script lists the fields that several files test. Compare those lines: a place that
+  tests only a part of the condition is the worst copy, because it is already wrong. Name every place
+  in the finding, and say which part is missing where. Copies can be turned around: `< 3` and `>= 3`.
+- **Leave it alone** when it is a general check, such as whether a list is empty.
+- **Fix:** one function or property for the whole condition. A constant for the number or an enum for
+  the text is not enough: the condition is still copied.
