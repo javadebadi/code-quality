@@ -37,7 +37,11 @@ still cannot, read the files yourself, and say first in the report that the scri
 2. Read the project's own rules: its `CLAUDE.md` and any code standards file it names. They win
    over this skill's defaults.
 3. Open the code around each candidate you might report. Never judge from the script's line alone.
-4. Report. **Do not edit code** unless the user asks after seeing the report.
+   Then open every file that the command found nothing in: the worst values, such as a password, are
+   often there.
+4. Go through the command's output once more, section by section. Each line is in a finding, or you
+   can say why it is not.
+5. Report. **Do not edit code** unless the user asks after seeing the report.
 
 ## Report
 

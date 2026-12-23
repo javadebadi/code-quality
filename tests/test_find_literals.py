@@ -153,6 +153,17 @@ def test_lists_a_field_that_several_files_test(tmp_path):
     assert [Path(p["file"]).name for p in tested["state"]] == ["desk.py", "phone.py"]
 
 
+def test_lists_a_copy_of_something_that_python_has(tmp_path):
+    (tmp_path / "copies.py").write_text(
+        "PI = 3.1416\nROUGH = 3.14\nDIGITS = '0123456789'\nPRICE = 3.15\nCODE = 'ABCDEFGHJK'\n"
+        "DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']\nWORK = ('mon', 'tue', 'wed')\n"
+    )
+    copies = json.loads(scan(tmp_path, "--json").stdout)["python_has"]
+    assert [(c["line"], c["name"]) for c in copies] == [
+        (1, "math.pi"), (2, "math.pi"), (3, "string.digits"), (6, "calendar.day_abbr"),
+    ]
+
+
 def test_never_prints_a_secret_that_two_files_compare(tmp_path):
     for name in ("a.py", "b.py"):
         (tmp_path / name).write_text("def f(user):\n    return user.password == 'hunter2hunter2'\n")
@@ -194,3 +205,45 @@ def test_a_long_file_stays_fast():
 def test_reads_a_number_after_text_in_another_script(tmp_path):
     (tmp_path / "label.py").write_text("def f(draw):\n    draw('سلام', width=345)\n")
     assert "345" in json.loads(scan(tmp_path, "--json").stdout)["numbers"]
+
+
+def test_lists_a_test_for_one_person_or_record(tmp_path):
+    (tmp_path / "a.py").write_text(
+        "def f(user, order, name):\n"
+        "    if user.name == 'maria' or order['customer_id'] in (4217, 88): return 1\n"
+        "    if user.id == order.user_id or user.state == 'new' or user.id == 0: return 2\n"
+        "    return db.run('''SELECT * FROM guests\n"
+        "        WHERE guest_id <> 4217 AND paid = 1''')\n"
+        "if __name__ == '__main__': f()\n"
+    )
+    found = json.loads(scan(tmp_path, "--json").stdout)["special_cases"]
+    assert [p["line"] for p in found] == [2, 5]
+
+
+def test_lists_functions_that_answer_with_fixed_numbers(tmp_path):
+    (tmp_path / "a.py").write_text(
+        "def place(x):\n    return -1 if x else 3\n"
+        "def find(x):\n    if x: return x.place\n    return -1\n"
+        "def load(x):\n    if x: return 1\n    return 0\n"
+        "def count(x):\n    if x: return len(x)\n    return 0\n"
+        "def is_open(x):\n    if x: return True\n    return False\n"
+    )
+    found = json.loads(scan(tmp_path, "--json").stdout)["number_results"]
+    assert [(n["name"], n["numbers"]) for n in found] == [("find", [-1]), ("load", [0, 1])]
+
+
+def test_lists_calls_with_bare_values(tmp_path):
+    (tmp_path / "a.py").write_text(
+        "send(mail, True, False, 3)\nsend(mail, urgent=True, tries=3)\n"
+        "move(10, 20)\nsend(mail, True)\nsend(mail, None, 2)\n"
+    )
+    found = json.loads(scan(tmp_path, "--json").stdout)["bare_calls"]
+    assert [p["line"] for p in found] == [1, 5]
+
+
+def test_names_the_files_that_no_list_names(tmp_path):
+    (tmp_path / "a.py").write_text("def f(x):\n    return x * 345\n")
+    (tmp_path / "b.py").write_text("def f(sign):\n    return sign(b'k3y')\n")
+    silent = scan(tmp_path).stdout.split("## Files with nothing in the lists above (1)")[1]
+    assert "b.py" in silent
+    assert "a.py" not in silent

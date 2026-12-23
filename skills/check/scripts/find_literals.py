@@ -9,8 +9,11 @@ one pass over each file, because Ruff has no rule for it. The code that is read 
 
 import argparse
 import ast
+import calendar
 import json
+import math
 import re
+import string
 import subprocess
 import sys
 import warnings
@@ -50,6 +53,22 @@ SIGN_WORDS = """ampersand asterisk backslash colon comma dash dot equals hash hy
 VAGUE_WORDS = """amount const constant count default factor limit max maximum min minimum num number
     size string text threshold value"""
 WORDS_THAT_EXPLAIN_NOTHING = set(f"{NUMBER_WORDS} {SIGN_WORDS} {VAGUE_WORDS}".split())
+
+# What people type by hand although Python has it, and the fewest decimals that can't be chance.
+KNOWN_NUMBERS = {"math.pi": (math.pi, 2), "math.e": (math.e, 3), "math.tau": (math.tau, 3)}
+KNOWN_TEXTS = {
+    getattr(string, name): f"string.{name}"
+    for name in ("ascii_lowercase", "ascii_uppercase", "ascii_letters", "digits", "hexdigits",
+                 "punctuation")
+}
+KNOWN_LISTS = {
+    tuple(word.lower() for word in getattr(calendar, name) if word): f"calendar.{name}"
+    for name in ("month_name", "month_abbr", "day_name", "day_abbr")
+}
+
+# A field with one of these words says which person or record it is.
+WHO_WORDS = {"email", "id", "login", "name", "phone", "sku", "username"}
+SQL_WHO = re.compile(r"\b\w*(?:id|email|name)\s*(?:=|<>|!=|(?:not\s+)?in\s*\()\s*['\d]", re.IGNORECASE)
 
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
 TEST_FOLDERS = {"tests", "test"}
@@ -127,6 +146,12 @@ def parse(sources):
     return trees, broken
 
 
+@cache
+def nodes(tree):
+    """Every part of a file. Kept, because several lists below look through all of them."""
+    return list(ast.walk(tree))
+
+
 def constants(tree):
     """Each constant of a file in order: (node, parent, is it in a type or an f-string).
 
@@ -174,6 +199,25 @@ def numbers_and_repeats(tree, source):
     return numbers, {text: lines for text, lines in strings.items() if len(lines) > 1}
 
 
+def python_has(tree):
+    """The copies of something in the standard library: (its name there, line)."""
+    for node in nodes(tree):
+        match node:
+            case ast.Constant(value=str(text)) if text in KNOWN_TEXTS:
+                yield KNOWN_TEXTS[text], node.lineno
+            case ast.Constant(value=float(number)):
+                decimals = len(str(number).partition(".")[2])
+                for name, (exact, fewest) in KNOWN_NUMBERS.items():
+                    cut_off = math.floor(exact * 10**decimals) / 10**decimals
+                    if decimals >= fewest and number in {cut_off, round(exact, decimals)}:
+                        yield name, node.lineno
+            case ast.List(elts=items) | ast.Tuple(elts=items):
+                values = [i.value for i in items if isinstance(i, ast.Constant)]
+                words = tuple(v.lower() for v in values if isinstance(v, str))
+                if len(words) == len(items) and words in KNOWN_LISTS:
+                    yield KNOWN_LISTS[words], node.lineno
+
+
 def tested_fields(trees, place):
     """The fields that two or more files compare with a fixed value: {field: places}.
 
@@ -181,7 +225,7 @@ def tested_fields(trees, place):
     """
     lines_of = defaultdict(set)
     for name, tree in trees.items():
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             if not isinstance(node, ast.Compare):
                 continue
             sides = [node.left, *node.comparators]
@@ -194,6 +238,74 @@ def tested_fields(trees, place):
         for field, lines in lines_of.items()
         if len({name for name, _ in lines}) > 1
     }
+
+
+def says_who(node):
+    match node:
+        case ast.Attribute(attr=name) | ast.Subscript(slice=ast.Constant(value=str(name))):
+            return not WHO_WORDS.isdisjoint(name.lower().split("_"))
+        case ast.Name(id=name):
+            return name != "__name__" and not WHO_WORDS.isdisjoint(name.lower().split("_"))
+    return False
+
+
+def is_fixed(node):
+    if isinstance(node, ast.List | ast.Set | ast.Tuple):
+        return bool(node.elts) and all(is_fixed(item) for item in node.elts)
+    return isinstance(node, ast.Constant) and type(node.value) in {int, str} and bool(node.value)
+
+
+def special_cases(tree):
+    """The lines that compare an id, a name or an email with a fixed value, also inside SQL."""
+    lines = set()
+    for node in nodes(tree):
+        if isinstance(node, ast.Compare):
+            sides = [node.left, *node.comparators]
+            if any(map(says_who, sides)) and any(map(is_fixed, sides)):
+                lines.add(node.lineno)
+    for node in string_nodes(tree):
+        if "select" in node.value.lower() or "where" in node.value.lower():
+            for match in SQL_WHO.finditer(node.value):
+                above = node.value.count("\n", 0, match.start())
+                lines.add(min(node.lineno + above, node.end_lineno))
+    return sorted(lines)
+
+
+def whole_number(node):
+    try:
+        value = ast.literal_eval(node) if node else None
+    except (ValueError, TypeError, SyntaxError):
+        return None
+    return value if type(value) is int else None
+
+
+def number_results(tree):
+    """The functions that answer -1, or two or more fixed numbers: (name, line, numbers)."""
+    todo = [(tree, None)]
+    answers = defaultdict(list)
+    while todo:
+        node, function = todo.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            function = node
+        elif isinstance(node, ast.Return) and function:
+            value = whole_number(node.value)
+            if value is not None:
+                answers[function].append(value)
+        todo += [(child, function) for child in ast.iter_child_nodes(node)]
+    for function, values in answers.items():
+        if -1 in values or len(set(values)) > 1:
+            yield function.name, function.lineno, sorted(set(values))
+
+
+def bare_calls(tree):
+    """The lines that pass two or more bare values by position, and at least one is not a number."""
+    for node in nodes(tree):
+        if isinstance(node, ast.Call):
+            bare = [a.value for a in node.args if isinstance(a, ast.Constant)]
+            switches = [v for v in bare if v is None or isinstance(v, bool)]
+            numbers = [v for v in bare if type(v) in {int, float}]
+            if switches and len(switches) + len(numbers) > 1:
+                yield node.lineno
 
 
 def vague_names(tree):
@@ -212,7 +324,7 @@ def vague_names(tree):
 @cache
 def string_nodes(tree):
     docstrings, strings = set(), []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.Expr):
             docstrings.add(id(node.value))
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -240,7 +352,7 @@ def has_enough_letters(value):
 def named_strings(tree):
     """The text constants and enum members of a file: (name, value, line)."""
     bodies = [("", tree.body)]
-    bodies += [(f"{n.name}.", n.body) for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+    bodies += [(f"{n.name}.", n.body) for n in nodes(tree) if isinstance(n, ast.ClassDef)]
     for prefix, body in bodies:
         for node in body:
             match node:
@@ -350,6 +462,28 @@ def collect(files, others=()):
             for field, places in tested_fields(trees, place).items()
             if hidden.isdisjoint((p["file"], p["line"]) for p in places)
         },
+        "python_has": [
+            {**place(file, line), "name": name}
+            for file, tree in trees.items()
+            for name, line in sorted(python_has(tree), key=lambda found: found[1])
+        ],
+        "special_cases": [
+            place(file, line)
+            for file, tree in trees.items()
+            for line in special_cases(tree)
+            if (shown(file), line) not in hidden
+        ],
+        "number_results": [
+            {"name": name, "numbers": numbers, "file": shown(file), "line": line}
+            for file, tree in trees.items()
+            for name, line, numbers in sorted(number_results(tree), key=lambda found: found[1])
+        ],
+        "bare_calls": [
+            place(file, line)
+            for file, tree in trees.items()
+            for line in sorted(set(bare_calls(tree)))
+            if (shown(file), line) not in hidden
+        ],
         # Without the code of the line, because the value can be a secret.
         "vague_names": [
             {"name": name, "file": shown(file), "line": line}
@@ -365,6 +499,19 @@ def collect(files, others=()):
 def shown(file):
     path = Path(file)
     return str(path.relative_to(Path.cwd())) if path.is_relative_to(Path.cwd()) else file
+
+
+def silent_files(found):
+    """The files that no list names. A reader who trusts the lists would never open them."""
+    named, todo = set(), [value for key, value in found.items() if key != "files"]
+    while todo:
+        value = todo.pop()
+        if isinstance(value, dict):
+            named.add(value.get("file"))
+            todo += value.values()
+        elif isinstance(value, list):
+            todo += value
+    return [name for name in found["files"] if name not in named]
 
 
 def print_files(title, names, most):
@@ -385,7 +532,7 @@ def print_report(found, top):
         return shown_places + (f" and {hidden} more" if hidden > 0 else "")
 
     print(f"Paths start at {Path.cwd()}")
-    print_files(f"{len(found['files'])} files read", found["files"], MAX_FILES_SHOWN)
+    print(f"{len(found['files'])} files searched")
     if found["unread"]:
         print(f"\n## NOT CHECKED: files that could not be parsed ({len(found['unread'])})")
         for p in found["unread"]:
@@ -426,10 +573,29 @@ def print_report(found, top):
             line(p)
         if len(places) > MAX_PLACES_SHOWN:
             print(f"  and {len(places) - MAX_PLACES_SHOWN} more")
+    copies = found["python_has"]
+    print(f"\n## Copies of something that Python has ({len(copies)})")
+    for c in copies:
+        print(f"  {c['file']}:{c['line']}  {c['name']}")
+    print(f"\n## Tests for one person or record ({len(found['special_cases'])})")
+    print("An id, a name or an email is compared with a fixed value.")
+    for p in found["special_cases"]:
+        line(p)
+    print(f"\n## Functions that answer with fixed numbers ({len(found['number_results'])})")
+    for n in found["number_results"]:
+        print(f"  {n['file']}:{n['line']}  {n['name']}: {', '.join(map(str, n['numbers']))}")
+    print(f"\n## Calls with bare values ({len(found['bare_calls'])})")
+    for p in found["bare_calls"]:
+        line(p)
     vague = found["vague_names"]
     print(f"\n## Constants whose name may explain nothing ({len(vague)})")
     for v in vague:
         print(f"  {v['file']}:{v['line']}  {v['name']}")
+    if silent := silent_files(found):
+        title = f"\n## Files with nothing in the lists above ({len(silent)})"
+        print_files(title, silent, MAX_FILES_SHOWN)
+        print("They are NOT checked yet. A password, a host, a folder or a copied rule can be in them,")
+        print("and this script can't see it. Open every one.")
     if others := found["other_files"]:
         title = f"\n## Not searched: other text files ({len(others)})"
         print_files(title, others, MAX_OTHER_FILES_SHOWN)
