@@ -1,0 +1,4 @@
+{
+  "greeting": {"en": "Welcome back, {name}!", "nl": "Welkom terug, {name}!"},
+  "goodbye": {"en": "See you soon!", "nl": "Tot snel!"}
+}
