@@ -146,6 +146,31 @@ failed were read, and its mistakes are counted as passes. "Without" has the inst
 The repeated condition also needed the script's list of fields that several files test: with only the
 instruction, Haiku missed the copy that is not complete in 6 of 15 runs, and with only the list in 4 of 10.
 
+The kinds in the gym, counted in the same way. "Without" has the instructions of the shop and the library:
+
+| Kind | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| A result typed in instead of calculated | 0/5 | 10/10 | 0/3 | 6/6 |
+| A number with no unit | 5/5 | 20/20 | 0/3 | 9/9 |
+| Fields read by position | 5/5 | 10/10 | 0/3 | 6/6 |
+| The same dictionary keys everywhere | 9/10 | 10/10 | 5/6 | 6/6 |
+| Retyping something the language already has | 0/5 | 10/10 | 0/3 | 6/6 |
+| Text for users in a project that translates | 5/5 | 10/10 | 1/3 | 6/6 |
+| Bare values in a call | 4/5 | 10/10 | 3/3 | 6/6 |
+
+"Without" for the bare values is a run with the other new instructions: then Haiku once called them a
+matter of reading, not of literals. Without the instruction for dictionary keys, the failed reports
+corrected the misspelled key, but did not ask for one type that prevents the next one.
+
+Everything together, on 2026-12-23: 5 runs of Haiku and 3 of Sonnet on each project, 408 checks. No
+planted problem was missed. There were 2 false alarms, both from Haiku: a second copy of
+`SPINNING_BIKES`, and one function for `grams / 1000`. The same test a few hours before had one miss and
+one false alarm, and led to the last changes. Haiku as the judge also failed 20 good reports; with Sonnet
+as the judge that did not happen, but the test costs about eight times as much.
+
+What helped Haiku most was the script. It took the files that no list names as checked, and missed
+passwords in them. Since the script names those files and asks to open them, that has not happened again.
+
 ## Licence
 
 [MIT](LICENSE)
