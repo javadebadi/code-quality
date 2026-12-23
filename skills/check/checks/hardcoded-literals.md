@@ -78,3 +78,21 @@ if booking.guest.has_free_breakfast: return 0   # better
 - **Fix:** a field on the record that says what is special about it, or a role for what a person may
   do. A constant such as `FREE_BREAKFAST_GUEST = 4217` is not a fix: the special case is still in
   the code.
+
+## The same calculation repeated
+
+Two places work out the same thing with their own copy of the formula. The rule changes, or gets an
+exception, and only one copy follows, so a customer sees two different results.
+
+```python
+total = sum(item.price for item in items) * 1.2    # cart.py: problem
+line = f"{item.name}: {item.price * 1.2:.2f}"      # invoice.py: the same tax, a second copy
+line = f"{item.name}: {with_tax(item.price):.2f}"  # better, in both
+```
+
+- **Find it:** when a calculation has a number of its own, search the other files for that number,
+  also in SQL. The copy can be written another way, such as `* 1.2` and `* 120 / 100`.
+- **Leave it alone** when it is general arithmetic, such as minutes from seconds, or when the number
+  is equal by chance and the results mean different things.
+- **Fix:** one function that every place calls. A constant alone is not enough: the formula is still
+  copied. SQL can't call the function, so give it the same constant as a parameter.

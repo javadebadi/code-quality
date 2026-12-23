@@ -94,6 +94,11 @@ the hardcoded literals that are a problem":
 | Finds all four, and moves them to the data, not to a constant | 4/5 | 5/5 | 3/3 | 3/3 |
 | Leaves a temporary fix that has a reason, a date and an owner | 3/5 | 5/5 | 3/3 | 3/3 |
 
+| The same calculation repeated | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| Finds all three, and asks for one function, not only a constant | 0/5 | 5/5 | 2/3 | 3/3 |
+| Leaves general arithmetic, and a number that is equal by chance | 5/5 | 5/5 | 3/3 | 3/3 |
+
 "One fact written in several places" has a test but no instruction: the script was the problem. It did
 not list a string that each file uses only once.
 
