@@ -1,6 +1,7 @@
 # hardcoded-literals
 
-Report the hardcoded literals that are a problem.
+Report the hardcoded literals that are a problem. The kinds below need special care, but they are
+not the only ones: report the others too.
 
 ## A secret in the code
 

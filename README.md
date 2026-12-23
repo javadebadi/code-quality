@@ -68,7 +68,7 @@ the hardcoded literals that are a problem":
 | Finds all five secrets | 5/5 | 5/5 | 3/3 |
 | Leaves the four that are not secrets | 5/5 | 5/5 | 3/3 |
 | Says to replace the secrets | 5/5 | 5/5 | 3/3 |
-| Never prints a secret in the report | 1/5 | 60/61 | 3/3 |
+| Never prints a secret in the report | 1/5 | 98/101 | 3/3 |
 
 "Without" below has every instruction except this one:
 
@@ -76,6 +76,17 @@ the hardcoded literals that are a problem":
 |---|---|---|---|
 | Finds all four places | 5/5 | 5/5 | 3/3 |
 | Leaves the plain numbers, such as `timeout=20` | 0/5 | 5/5 | 3/3 |
+
+"Ignoring a name that already exists" has a test but no instruction, because none was needed once the
+file said that its list is not complete. Before that, Sonnet took the list as complete and left the
+others out:
+
+| Names that are ignored | Haiku 5.5 | Sonnet 5.6 before | Sonnet 5.6 now |
+|---|---|---|---|
+| Finds all five places | 4/5 | 1/3 | 3/3 |
+| Leaves the two equal values that mean something else | 5/5 * | 3/3 | 3/3 * |
+
+\* Partly graded by hand, because the judge reached its usage limit.
 
 ## Licence
 
