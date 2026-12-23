@@ -176,3 +176,17 @@ if room.state == RoomState.CLEANED: offer(room)  # better: a typo is an error
   Report every field, with all its places, also when nothing is misspelled yet.
 - **Leave it alone** when the text comes from another system and is used in one place.
 - **Fix:** one enum for each field.
+## A result reported as a number
+
+`-1` for "not found" is still a number, so a caller can add it up or compare it, and the answer is
+wrong with no error. And nobody knows what a returned `2` means without opening the function.
+
+```python
+return -1     # problem: no room is free
+return None   # better, or raise NoRoomFree
+```
+
+- **Find it:** look at every `return` of a plain number, and ask if it is an amount or says how it went.
+- **Leave it alone** when it is an agreed standard, such as an HTTP status or a program's exit code.
+- **Fix:** `None` or an exception for something missing, and an enum or exceptions for several results.
+  `NO_ROOM = -1` is not a fix: it can still be added up.
