@@ -53,12 +53,15 @@ Instructions in `skills/check/checks/` are added one at a time: plant the proble
 the test without the instruction, then add the instruction and keep it only if the score improves.
 
 ```
-make eval                             # Haiku 5.5, 5 runs
-make eval MODEL=claude-sonnet-5-6     # another model
+make eval KIND=number                 # one kind of literal: use this while you write its instruction
+make eval                             # every kind, before a push
+make eval MODEL=claude-sonnet-5-6     # another model; the default is Haiku 5.5, 5 runs
 ```
 
-The project is `evals/hardcoded-literals/project/`. Each file in `graders/` is one line of the answer
-key: a planted problem that must be reported, or values that must not be.
+The project is `evals/hardcoded-literals/project/`. Each kind has two files in `graders/`, because
+grading is nearly all of the cost: `<kind>-found.md` lists the planted problems, which must all be
+reported, and `<kind>-left-alone.md` lists the values that must not be. When one fails, the full
+report in `evals/results/` shows which item it was.
 
 Results on 2026-12-22, as runs that passed. "Without" is the check with only its first line, "Report
 the hardcoded literals that are a problem":

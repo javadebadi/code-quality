@@ -4,16 +4,13 @@ check:
 	uv run --no-project --with pytest pytest -q tests
 	claude plugin validate .
 
-# Runs the skill in headless Claude on the sample projects in evals/. Costs money.
-# RUNS=1 for a quick try, CASE=<name> for one case, MODEL=<id> for another model.
+# Runs the skill in headless Claude on the sample project in evals/. Costs money.
+# KIND=number tests one kind of literal, RUNS=1 is a quick try, MODEL=<id> is another model.
+KIND ?=
 RUNS ?= 5
-CASE ?= *
 # The skill has to work on this model, the smallest, not only on a stronger one.
 MODEL ?= claude-haiku-5-5
 JUDGE ?= claude-sonnet-5-6
 .PHONY: eval
 eval:
-	claude plugin eval . --scaffold --trust-plugin --ablation none --no-publish \
-		--model $(MODEL) --judge-model $(JUDGE) --runs $(RUNS) --case '$(CASE)' --concurrency 3 --max-cost-usd 10 \
-		--allow-tools 'Read(/$(CURDIR)/**)' 'Bash(uv run:*)' 'Bash(grep:*)' 'Bash(cat:*)' \
-		'Bash(ls:*)' 'Bash(sed -n:*)' 'Bash(head:*)'
+	@KIND='$(KIND)' RUNS='$(RUNS)' MODEL='$(MODEL)' JUDGE='$(JUDGE)' evals/run.sh
