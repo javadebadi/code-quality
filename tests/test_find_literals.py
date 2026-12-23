@@ -145,6 +145,20 @@ def test_names_the_files_it_read(tmp_path):
     assert f"Paths start at {Path.cwd()}" in shown
 
 
+def test_lists_a_field_that_several_files_test(tmp_path):
+    (tmp_path / "desk.py").write_text("def f(m):\n    return m.state == 'on' and 300 > m.debt\n")
+    (tmp_path / "phone.py").write_text("def g(member):\n    return member.state != 'on' or member.age > 9\n")
+    tested = json.loads(scan(tmp_path, "--json").stdout)["tested_fields"]
+    assert list(tested) == ["state"]
+    assert [Path(p["file"]).name for p in tested["state"]] == ["desk.py", "phone.py"]
+
+
+def test_never_prints_a_secret_that_two_files_compare(tmp_path):
+    for name in ("a.py", "b.py"):
+        (tmp_path / name).write_text("def f(user):\n    return user.password == 'hunter2hunter2'\n")
+    assert "hunter2" not in scan(tmp_path).stdout
+
+
 def load_script():
     spec = importlib.util.spec_from_file_location("find_literals", SCRIPT)
     script = importlib.util.module_from_spec(spec)

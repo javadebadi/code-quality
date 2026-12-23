@@ -1,27 +1,35 @@
 #!/bin/bash
-# Runs the test in headless Claude. Use it through `make eval`, which sets the variables.
-# The eval tool can't choose graders, so KIND runs on a copy that has only the graders of that kind.
+# Runs the tests in headless Claude. Use it through `make eval`, which sets the variables.
+# The eval tool can't choose graders, so KIND and PROJECT run on a copy that has only what they need.
 # DRAFT is a file with a new instruction: it is added to the rules in that copy.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 plugin=$PWD
-results=$PWD/evals/results/$(date +%Y-%m-%dT%H-%M-%S)${KIND:+-$KIND}${DRAFT:+-draft}
+name=${KIND:+-$KIND}${PROJECT:+-$PROJECT}${DRAFT:+-draft}
+results=$PWD/evals/results/$(date +%Y-%m-%dT%H-%M-%S)$name
 
-if [ -n "${DRAFT:-}" ] && { [ -z "${KIND:-}" ] || [ ! -f "$DRAFT" ]; }; then
-  echo "DRAFT needs a KIND and a file that exists"
+if [ -n "${DRAFT:-}" ] && [ ! -f "$DRAFT" ]; then
+  echo "There is no file $DRAFT"
   exit 1
 fi
 
-if [ -n "${KIND:-}" ]; then
-  if ! ls evals/*/graders/"$KIND"-*.md > /dev/null 2>&1; then
-    echo "No graders for KIND=$KIND. There are:"
+if [ -n "$name" ]; then
+  graders="${KIND:-*}-*.md"
+  projects="*-${PROJECT:-*}"
+  if [ -z "$(find evals -path "evals/$projects/graders/$graders")" ]; then
+    echo "No graders for KIND=${KIND:-} PROJECT=${PROJECT:-}. There are:"
     ls evals/*/graders | sed -nE 's/^([a-z]+)-(found|left-alone)\.md$/  \1/p' | sort -u
     exit 1
   fi
   plugin=$(cd "$(mktemp -d)" && pwd -P)
   trap 'rm -rf "$plugin"' EXIT
   rsync -a --exclude results .claude-plugin skills evals "$plugin/"
-  find "$plugin"/evals/*/graders -name '*.md' ! -name "$KIND-*" ! -name ran-script.md -delete
+  find "$plugin"/evals/*/graders -name '*.md' ! -name "$graders" ! -name ran-script.md -delete
+  for case in "$plugin"/evals/*/; do
+    # shellcheck disable=SC2053 # $projects is a pattern
+    if [[ $(basename "$case") != $projects ]] || [ -z "$(find "$case/graders" -name "$graders" ! -name ran-script.md)" ]
+    then rm -r "$case"; fi
+  done
   if [ -n "${DRAFT:-}" ]; then cat "$DRAFT" >> "$plugin/skills/check/checks/hardcoded-literals.md"; fi
 fi
 

@@ -174,6 +174,28 @@ def numbers_and_repeats(tree, source):
     return numbers, {text: lines for text, lines in strings.items() if len(lines) > 1}
 
 
+def tested_fields(trees, place):
+    """The fields that two or more files compare with a fixed value: {field: places}.
+
+    A rule that is copied tests the same fields, so a copy that forgets one of them shows up here.
+    """
+    lines_of = defaultdict(set)
+    for name, tree in trees.items():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Compare):
+                continue
+            sides = [node.left, *node.comparators]
+            if any(isinstance(side, ast.Constant) and side.value is not None for side in sides):
+                fields = (side.attr for side in sides if isinstance(side, ast.Attribute))
+                for field in fields:
+                    lines_of[field].add((name, node.lineno))
+    return {
+        field: [place(*where) for where in sorted(lines)]
+        for field, lines in lines_of.items()
+        if len({name for name, _ in lines}) > 1
+    }
+
+
 def vague_names(tree):
     """The constants of a file whose name does not say what they are for: (name, line)."""
     for node in tree.body:
@@ -323,6 +345,11 @@ def collect(files, others=()):
         ),
         "shared_strings": dict(sorted(shared.items(), key=lambda s: -len(s[1]))),
         "ignored_names": ignored_names(trees, sources, place),
+        "tested_fields": {
+            field: places
+            for field, places in tested_fields(trees, place).items()
+            if hidden.isdisjoint((p["file"], p["line"]) for p in places)
+        },
         # Without the code of the line, because the value can be a secret.
         "vague_names": [
             {"name": name, "file": shown(file), "line": line}
@@ -390,6 +417,15 @@ def print_report(found, top):
     print("The same text is written again there. It can mean something else. Numbers are not compared.")
     for n in ignored[:top]:
         print(f"{n['name']} ({n['file']}:{n['line']})  written again in {where(n['places'])}")
+    tested = sorted(found["tested_fields"].items(), key=lambda t: -len(t[1]))
+    print(f"\n## Fields that several files test ({len(tested)}, first {min(top, len(tested))} shown)")
+    print("The same rule can be behind them. Then a place that tests fewer fields has a part missing.")
+    for field, places in tested[:top]:
+        print(f".{field}  ({len(places)})")
+        for p in places[:MAX_PLACES_SHOWN]:
+            line(p)
+        if len(places) > MAX_PLACES_SHOWN:
+            print(f"  and {len(places) - MAX_PLACES_SHOWN} more")
     vague = found["vague_names"]
     print(f"\n## Constants whose name may explain nothing ({len(vague)})")
     for v in vague:

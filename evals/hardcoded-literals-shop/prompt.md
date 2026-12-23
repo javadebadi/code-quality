@@ -1,5 +1,5 @@
 ---
-name: hardcoded-literals
+name: hardcoded-literals-shop
 tags: [hardcoded-literals]
 runs: 5
 max_turns: 25
