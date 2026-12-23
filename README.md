@@ -14,7 +14,7 @@ Needs [uv](https://docs.astral.sh/uv/), which downloads the linters on first use
 
 | Check | Finds | Built on |
 |---|---|---|
-| `hardcoded-literals` | Numbers, strings and URLs that should be a constant, enum, setting or function (Python) | Ruff, wemake-python-styleguide |
+| `hardcoded-literals` | Numbers, strings and URLs that should be a constant, enum, setting or function (Python) | Ruff |
 
 ## Install
 
@@ -104,6 +104,13 @@ the hardcoded literals that are a problem":
 | Finds all five, also `max_age=timedelta(days=45)` for a sign-in | 3/5 | 20/20 | 0/3 | 3/3 |
 | Leaves the same argument when nobody gains access by it, and limits that have a name | 3/5 | 20/20 | 3/3 | 3/3 |
 
+| Constants whose name explains nothing | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| Finds `THIRTY_SIX`, `MAX` and `SEMICOLON` | 0/5 | 25/25 | 1/3 | 3/3 |
+| Leaves names that say something, such as `A4_WIDTH_MM` | 5/5 | 25/25 | 3/3 | 3/3 |
+
+"Without" had the script's list of such names already. The list alone did not help Haiku.
+
 "One fact written in several places" has a test but no instruction: the script was the problem. It did
 not list a string that each file uses only once.
 
@@ -121,8 +128,8 @@ and the script lists the names that another file ignores. An instruction for it 
 | Finds all five places | 20/20 | 1/3 | 3/3 |
 | Leaves the two equal values that mean something else | 20/20 | 3/3 | 3/3 |
 
-Every kind together, on Haiku: 6 of 10 runs passed all checks. In one, Haiku opened only the files that
-the script names and missed two secrets. The other three each had one small mistake.
+Every kind together, on Haiku: 11 of 15 runs passed all checks. No run failed more than one, and at
+least two of the four failures were real: a place that was missed, and a `timeout=20` that was reported.
 
 ## Licence
 

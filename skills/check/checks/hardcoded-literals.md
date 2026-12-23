@@ -40,7 +40,7 @@ if order.total > REVIEW_ABOVE: ...   # better
   - it is passed to an argument whose name says it, as in `indent=4`: a constant would only repeat
     that name, so do not report it, not even as low priority
   - everybody knows it: 60 minutes, 100 percent, HTTP 200
-  - it already has a name
+  - it already has a name that says what it is for
 - **Fix:** a constant named after what the number means, not after its value: `REVIEW_ABOVE`, not
   `SEVEN_FIFTY`.
 
@@ -114,3 +114,19 @@ door.give_key(guest, valid_for=ROOM_KEY_LIFETIME)     # better
 - **Leave it alone** when it already has a name, or when nobody gains access by it, such as how long a
   browser keeps a picture.
 - **Fix:** a constant named after what it limits, used by every place that has the same limit.
+
+## A constant whose name explains nothing
+
+The name repeats the value, or fits any value, so the reader still does not know what it is for. When
+the value changes, the name is wrong.
+
+```python
+FOURTEEN = 14                 # problem
+FREE_CANCELLATION_DAYS = 14   # better
+```
+
+- **Find it:** read the name of every constant without its value, and ask what the value is for. A
+  number in words, or a bare `LIMIT` or `VALUE`, does not say. `HYPHEN = "-"` does not either: it says
+  what the value is, not what it is for. The script lists such names, but not all of them.
+- **Leave it alone** when the name says something that never changes, such as `MINUTES_PER_HOUR`.
+- **Fix:** rename it after what the value is for.

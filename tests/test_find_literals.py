@@ -1,8 +1,10 @@
 """Runs the script the way the skill does, on a small sample."""
 
+import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SCRIPT = Path(__file__).parent.parent / "skills/check/scripts/find_literals.py"
@@ -31,7 +33,7 @@ def test_finds_each_kind_once(tmp_path):
     (tmp_path / "sample.py").write_text(SAMPLE)
     found = json.loads(scan(tmp_path, "--json").stdout)
     assert {"5", "1.25", "77"} <= found["numbers"].keys()
-    assert len(found["numbers"]["77"]) == 1  # reported by both linters
+    assert len(found["numbers"]["77"]) == 1  # Ruff reports it too
     assert found["strings"]["'published'"]["uses"] == 2
     assert len(found["urls"]) == 1
     assert found["risky"][0]["rule"] == "S105"
@@ -42,6 +44,17 @@ def test_lists_a_small_number_in_a_calculation(tmp_path):
     numbers = json.loads(scan(tmp_path, "--json").stdout)["numbers"]
     assert [p["line"] for p in numbers["7"] + numbers["6"]] == [2, 2]
     assert "1" not in numbers
+
+
+def test_lists_a_constant_whose_name_explains_nothing(tmp_path):
+    (tmp_path / "jobs.py").write_text(
+        'FORTY_FIVE = 45\nMAX_TRIES = 5\nDASH = "-"\nMAX_VALUE = "hunter2hunter2"\nDASHBOARD = "d"\n'
+    )
+    vague = json.loads(scan(tmp_path, "--json").stdout)["vague_names"]
+    assert [(v["name"], v["line"]) for v in vague] == [("FORTY_FIVE", 1), ("DASH", 3), ("MAX_VALUE", 4)]
+    printed = scan(tmp_path).stdout
+    assert "FORTY_FIVE" in printed
+    assert "hunter2" not in printed
 
 
 def test_lists_a_file_that_uses_a_repeated_string_once(tmp_path):
@@ -130,3 +143,40 @@ def test_names_the_files_it_read(tmp_path):
     shown = scan(tmp_path).stdout
     assert "clean.py" in shown
     assert f"Paths start at {Path.cwd()}" in shown
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("find_literals", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+def test_a_big_project_stays_fast():
+    script = load_script()
+    names = "".join(f"NAME_{i} = 'word{i}'\n" for i in range(3000))
+    uses = "".join(f"use('word{i}')\n" for i in range(60000))
+    sources = {"names.py": names.splitlines(), "uses.py": uses.splitlines()}
+    trees, _ = script.parse(sources)
+    start = time.monotonic()
+    found = script.ignored_names(trees, sources, lambda file, line: {"file": file, "line": line})
+    # Comparing every name with every string took 48 seconds here.
+    assert time.monotonic() - start < 5
+    assert len(found) == 3000
+
+
+def test_a_long_file_stays_fast():
+    script = load_script()
+    lines = [f"draw({i} + 0.25, 'text{i % 5000}', size={i}.5)" for i in range(20000)]
+    trees, _ = script.parse({"long.py": lines})
+    start = time.monotonic()
+    numbers, repeats = script.numbers_and_repeats(trees["long.py"], lines)
+    # A linter that looks up the place of each literal needs minutes for a file of this length.
+    assert time.monotonic() - start < 5
+    assert len(repeats) == 5000
+    assert ("19999.5", 20000) in numbers
+
+
+def test_reads_a_number_after_text_in_another_script(tmp_path):
+    (tmp_path / "label.py").write_text("def f(draw):\n    draw('سلام', width=345)\n")
+    assert "345" in json.loads(scan(tmp_path, "--json").stdout)["numbers"]

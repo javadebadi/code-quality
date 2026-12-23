@@ -3,35 +3,33 @@
 # ///
 """List hardcoded literals in Python code that may deserve a name.
 
-The detecting is done by Ruff and wemake-python-styleguide, run through uvx. This script only
-merges, groups and trims what they report. It never changes the code it reads.
+Ruff, run through uvx, finds possible secrets and numbers in comparisons. The rest is found here, in
+one pass over each file, because Ruff has no rule for it. The code that is read is never changed.
 """
 
 import argparse
 import ast
-import contextlib
 import json
 import re
 import subprocess
 import sys
+import warnings
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
 RUFF = "ruff@0.17.8"
-FLAKE8 = "flake8==7.5.0"
-WEMAKE = "wemake-python-styleguide==1.9.1"
-# flake8 parses with the Python it runs on, so this is the newest syntax it can read.
-FLAKE8_PYTHON = "3.13"
-
 RUFF_NUMBER = "PLR2004"
 # Hardcoded passwords, bind addresses and temp paths.
 RISKY = ("S104", "S105", "S106", "S107", "S108")
-WEMAKE_NUMBER = "WPS432"
-WEMAKE_STRING = "WPS226"
-BROKEN_FILE = "E999"
-# wemake's lowest allowed limit: it reports a string used more than this often in one file.
-MAX_STRING_USAGES = 1
+# Numbers that everybody can read, and text that is too common to mean anything.
+PLAIN_NUMBERS = {0, 0.1, 0.5, 1, 24, 60, 100, 1000, 1024}
+COMMON_STRINGS = {"", " ", ".", ",", "\n", "\r\n", "\t", "|", '"', "'", "/", "..."}
+# A number has a name, or is data, when it stands directly in one of these.
+NAMING_PARENTS = (
+    ast.Assign, ast.AnnAssign, ast.NamedExpr, ast.FunctionDef, ast.AsyncFunctionDef, ast.arguments,
+    ast.List, ast.Dict, ast.Set, ast.Tuple,
+)
 MAX_PLACES_SHOWN = 6
 MAX_FILES_SHOWN = 100
 MAX_OTHER_FILES_SHOWN = 40
@@ -39,14 +37,23 @@ MAX_OTHER_FILES_SHOWN = 40
 SAMPLE_BYTES = 1024
 # A shorter piece of text in two files, such as ", ", is no sign of a shared fact.
 MIN_SHARED_LETTERS = 3
-# Both linters skip whole numbers up to 10 in a calculation. 0, 1, 2 and 10 are rarely a rule.
+# These are listed only in a calculation, and whole numbers below them and 10 not at all. Ruff lists
+# all of them in comparisons.
 SMALL_NUMBERS = range(3, 10)
+
+# A constant whose name has only these words repeats its value, or would fit any value.
+NUMBER_WORDS = """zero one two three four five six seven eight nine ten eleven twelve thirteen
+    fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy
+    eighty ninety hundred thousand million half quarter"""
+SIGN_WORDS = """ampersand asterisk backslash colon comma dash dot equals hash hyphen minus newline
+    percent period pipe plus quote semicolon slash space star tab underscore"""
+VAGUE_WORDS = """amount const constant count default factor limit max maximum min minimum num number
+    size string text threshold value"""
+WORDS_THAT_EXPLAIN_NOTHING = set(f"{NUMBER_WORDS} {SIGN_WORDS} {VAGUE_WORDS}".split())
 
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
 TEST_FOLDERS = {"tests", "test"}
 
-STRING_MESSAGE = re.compile(r"over-use: (.*) (\d+) > \d+$", re.DOTALL)
-NUMBER_MESSAGE = re.compile(r"magic number: (.+)$")
 RUFF_NUMBER_MESSAGE = re.compile(r"replacing `(.+?)` with")
 URL = re.compile(r"""https?://[^\s"'`<>)]+""")
 
@@ -90,7 +97,7 @@ def is_text(file):
 
 def run(command):
     done = subprocess.run(command, check=False, capture_output=True, text=True)
-    # Both linters exit 1 when they find something; anything above that is a failure.
+    # Ruff exits 1 when it finds something; anything above that is a failure.
     if done.returncode > 1 or (done.returncode == 1 and not done.stdout):
         sys.exit(f"{' '.join(command[:4])} failed:\n{done.stderr[-2000:]}")
     return done.stdout
@@ -106,53 +113,93 @@ def ruff_findings(files):
     ]
 
 
-def wemake_findings(files):
-    command = ["uvx", "--python", FLAKE8_PYTHON, "--from", FLAKE8, "--with", WEMAKE, "flake8"]
-    report = run([
-        *command, "--isolated", f"--select={WEMAKE_NUMBER},{WEMAKE_STRING},{BROKEN_FILE}",
-        f"--max-string-usages={MAX_STRING_USAGES}",
-        "--format=%(path)s\t%(row)d\t%(code)s\t%(text)s", "--", *files,
-    ])
-    findings = []
-    for line in report.splitlines():
-        parts = line.split("\t", 3)
-        if len(parts) == 4 and parts[1].isdigit():
-            findings.append(
-                {"file": parts[0], "line": int(parts[1]), "rule": parts[2], "text": parts[3]}
-            )
-        elif findings:  # a message that ran over several lines
-            findings[-1]["text"] += "\n" + line
-    return findings
-
-
 def parse(sources):
-    """The syntax tree of each file, without those that the linters report as broken."""
-    trees = {}
+    """The syntax tree of each file, and the files that have none: ({file: tree}, [finding])."""
+    trees, broken = {}, []
     for name, source in sources.items():
-        with contextlib.suppress(SyntaxError, ValueError):
-            trees[name] = ast.parse("\n".join(source))
-    return trees
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                trees[name] = ast.parse("\n".join(source))
+        except (SyntaxError, ValueError) as error:
+            line = getattr(error, "lineno", None) or 1
+            broken.append({"file": name, "line": line, "rule": "syntax", "text": str(error)})
+    return trees, broken
 
 
-def small_numbers(tree):
-    """The small whole numbers in the calculations of a file: (number, line)."""
-    for node in ast.walk(tree):
-        for side in (node.left, node.right) if isinstance(node, ast.BinOp) else ():
-            is_whole = isinstance(side, ast.Constant) and type(side.value) is int
-            if is_whole and side.value in SMALL_NUMBERS:
-                yield str(side.value), side.lineno
+def constants(tree):
+    """Each constant of a file in order: (node, parent, is it in a type or an f-string).
+
+    The context is carried down in one pass. Looking it up from each constant is slow in a long file.
+    """
+    found, todo = [], [(tree, None, False)]
+    while todo:
+        node, parent, is_part = todo.pop()
+        if isinstance(node, ast.Constant):
+            found.append((node, parent, is_part))
+            continue
+        is_part = is_part or isinstance(node, ast.JoinedStr)
+        # A minus sign is part of the number.
+        above = parent if isinstance(node, ast.UnaryOp) else node
+        for field, value in ast.iter_fields(node):
+            is_type = is_part or field in {"annotation", "returns"}
+            for child in value if isinstance(value, list) else [value]:
+                if isinstance(child, ast.AST):
+                    todo.append((child, above, is_type))
+    return sorted(found, key=lambda f: (f[0].lineno, f[0].col_offset))
 
 
+def is_unnamed_number(node, parent):
+    if type(node.value) not in {int, float} or node.value in PLAIN_NUMBERS:
+        return False
+    if isinstance(node.value, int) and node.value <= max(SMALL_NUMBERS) + 1:
+        return isinstance(parent, ast.BinOp) and node.value in SMALL_NUMBERS
+    is_literal_type = isinstance(parent, ast.Subscript) and "Literal" in ast.dump(parent.value)
+    return not isinstance(parent, NAMING_PARENTS) and not is_literal_type
+
+
+def numbers_and_repeats(tree, source):
+    """The unnamed numbers of a file and the texts it writes twice: [(text, line)], {text: lines}."""
+    numbers, strings = [], defaultdict(list)
+    for node, parent, is_part in constants(tree):
+        if is_unnamed_number(node, parent):
+            # As it is written, such as 1_000. The columns count bytes.
+            written = source[node.lineno - 1].encode()[node.col_offset : node.end_col_offset]
+            numbers.append((written.decode(), node.lineno))
+            continue
+        is_documentation = isinstance(parent, ast.Expr)
+        is_text = isinstance(node.value, str) and node.value not in COMMON_STRINGS
+        if is_text and not is_part and not is_documentation:
+            strings[repr(node.value)].append(node.lineno)
+    return numbers, {text: lines for text, lines in strings.items() if len(lines) > 1}
+
+
+def vague_names(tree):
+    """The constants of a file whose name does not say what they are for: (name, line)."""
+    for node in tree.body:
+        match node:
+            case (
+                ast.Assign(targets=[ast.Name(id=name)], value=ast.Constant())
+                | ast.AnnAssign(target=ast.Name(id=name), value=ast.Constant())
+            ) if name.isupper():
+                words = [w for w in name.lower().split("_") if w]
+                if all(w.isdigit() or w in WORDS_THAT_EXPLAIN_NOTHING for w in words):
+                    yield name, node.lineno
+
+
+@cache
 def string_nodes(tree):
-    docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    docstrings, strings = set(), []
     for node in ast.walk(tree):
-        is_string = isinstance(node, ast.Constant) and isinstance(node.value, str)
-        if is_string and id(node) not in docstrings:
-            yield node
+        if isinstance(node, ast.Expr):
+            docstrings.add(id(node.value))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            strings.append(node)
+    return [node for node in strings if id(node) not in docstrings]
 
 
 def single_uses(trees, place):
-    """wemake counts file by file, so it misses a string that a file uses only once."""
+    """The texts that a file uses only once: another file can use them too."""
     single = defaultdict(list)
     for name, tree in trees.items():
         strings = defaultdict(list)
@@ -187,15 +234,19 @@ def ignored_names(trees, sources, place):
 
     Only text: a number such as 30 is equal by chance too often.
     """
-    strings = [(file, node) for file, tree in trees.items() for node in string_nodes(tree)]
+    users = defaultdict(list)
+    for file, tree in trees.items():
+        for node in string_nodes(tree):
+            # What stands between two quotes of the same kind can be a value inside SQL.
+            quoted = {part for quote in "'\"" for part in node.value.split(quote)[1:-1]}
+            for text in quoted | {node.value}:
+                users[text].append((file, node))
     found = []
     for home, tree in trees.items():
         for name, value, line in named_strings(tree):
-            quoted = (f"'{value}'", f'"{value}"')
             lines_found = set()
-            for file, node in strings:
-                is_inside = any(q in node.value for q in quoted)
-                if file != home and (node.value == value or is_inside):
+            for file, node in users[value]:
+                if file != home:
                     # A long text can start many lines above the value in it.
                     lines = sources[file][node.lineno - 1 : node.end_lineno]
                     below = next((i for i, text in enumerate(lines) if value in text), 0)
@@ -215,37 +266,35 @@ def may_be_shared_fact(text):
 def collect(files, others=()):
     names = [str(f.resolve()) for f in files]
     sources = {n: Path(n).read_text(encoding="utf-8", errors="replace").splitlines() for n in names}
-    with ThreadPoolExecutor() as pool:
-        ruff, wemake = pool.submit(ruff_findings, names), pool.submit(wemake_findings, names)
-        findings = ruff.result() + wemake.result()
 
     def place(file, line):
         source = sources[file]
         code = source[line - 1].strip() if 0 < line <= len(source) else ""
         return {"file": shown(file), "line": line, "code": code}
 
+    trees, unread = parse(sources)
+    unread = [{**place(b["file"], b["line"]), **b, "file": shown(b["file"])} for b in unread]
     numbers, strings = defaultdict(dict), defaultdict(lambda: {"uses": 0, "places": []})
-    risky, unread = [], []
-    for f in findings:
+    risky = []
+    for f in ruff_findings(names):
         where = place(f["file"], f["line"])
-        if f["rule"] == WEMAKE_STRING and (match := STRING_MESSAGE.search(f["text"])):
-            strings[match[1]]["uses"] += int(match[2])
-            strings[match[1]]["places"].append(where)
-        elif f["rule"] in {WEMAKE_NUMBER, RUFF_NUMBER}:
-            pattern = NUMBER_MESSAGE if f["rule"] == WEMAKE_NUMBER else RUFF_NUMBER_MESSAGE
-            match = pattern.search(f["text"])
-            # Both tools can report the same number on the same line: keep it once.
+        if f["rule"] == RUFF_NUMBER:
+            match = RUFF_NUMBER_MESSAGE.search(f["text"])
             numbers[match[1] if match else "?"][f["file"], f["line"]] = where
         elif f["rule"] in RISKY:
             # The message and the line can both hold the secret itself, so neither is shown.
             risky.append({"file": where["file"], "line": where["line"], "rule": f["rule"]})
-        else:
+        elif f["file"] in trees:
             unread.append({**where, "rule": f["rule"], "text": f["text"]})
 
-    trees = parse(sources)
     for name, tree in trees.items():
-        for value, line in small_numbers(tree):
+        file_numbers, repeats = numbers_and_repeats(tree, sources[name])
+        for value, line in file_numbers:
+            # Ruff can report the same number on the same line: keep it once.
             numbers[value][name, line] = place(name, line)
+        for text, lines in repeats.items():
+            strings[text]["uses"] += len(lines)
+            strings[text]["places"].append(place(name, lines[0]))
     hidden = {(r["file"], r["line"]) for r in risky}
     shared = {}
     for text, places in single_uses(trees, place).items():
@@ -274,11 +323,18 @@ def collect(files, others=()):
         ),
         "shared_strings": dict(sorted(shared.items(), key=lambda s: -len(s[1]))),
         "ignored_names": ignored_names(trees, sources, place),
+        # Without the code of the line, because the value can be a secret.
+        "vague_names": [
+            {"name": name, "file": shown(file), "line": line}
+            for file, tree in trees.items()
+            for name, line in vague_names(tree)
+        ],
         "unread": unread,
         "other_files": [shown(str(f.resolve())) for f in others],
     }
 
 
+@cache
 def shown(file):
     path = Path(file)
     return str(path.relative_to(Path.cwd())) if path.is_relative_to(Path.cwd()) else file
@@ -304,7 +360,7 @@ def print_report(found, top):
     print(f"Paths start at {Path.cwd()}")
     print_files(f"{len(found['files'])} files read", found["files"], MAX_FILES_SHOWN)
     if found["unread"]:
-        print(f"\n## NOT CHECKED: files the linters could not parse ({len(found['unread'])})")
+        print(f"\n## NOT CHECKED: files that could not be parsed ({len(found['unread'])})")
         for p in found["unread"]:
             print(f"  {p['file']}:{p['line']}  {p['rule']} {p['text']}")
     print(f"\n## Possible secrets, bind addresses, temp paths ({len(found['risky'])})")
@@ -334,6 +390,10 @@ def print_report(found, top):
     print("The same text is written again there. It can mean something else. Numbers are not compared.")
     for n in ignored[:top]:
         print(f"{n['name']} ({n['file']}:{n['line']})  written again in {where(n['places'])}")
+    vague = found["vague_names"]
+    print(f"\n## Constants whose name may explain nothing ({len(vague)})")
+    for v in vague:
+        print(f"  {v['file']}:{v['line']}  {v['name']}")
     if others := found["other_files"]:
         title = f"\n## Not searched: other text files ({len(others)})"
         print_files(title, others, MAX_OTHER_FILES_SHOWN)
