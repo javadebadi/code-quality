@@ -77,6 +77,12 @@ the hardcoded literals that are a problem":
 | Finds all four places | 5/5 | 5/5 | 3/3 |
 | Leaves the plain numbers, such as `timeout=20` | 0/5 | 5/5 | 3/3 |
 
+| Values that differ by environment | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| Finds `TOKEN_URL`, an address that has a name | 6/10 | 10/10 | 0/3 | 3/3 |
+| Finds the other four | 10/10 | 10/10 | 3/3 | 3/3 |
+| Leaves the three that are the same everywhere | 10/10 | 10/10 | 3/3 | 3/3 |
+
 "Ignoring a name that already exists" has a test but no instruction, because none was needed once the
 file said that its list is not complete. Before that, Sonnet took the list as complete and left the
 others out:

@@ -43,3 +43,21 @@ if order.total > REVIEW_ABOVE: ...   # better
   - it already has a name
 - **Fix:** a constant named after what the number means, not after its value: `REVIEW_ABOVE`, not
   `SEVEN_FIFTY`.
+
+## A value that differs by environment
+
+The same code runs on a laptop, in the tests and for real customers, but this value is right for only
+one of them. A test on a laptop then sends real email to real customers, or fails because a folder
+does not exist there.
+
+```python
+httpx.post("https://mail.example.com/send", json=receipt)   # problem
+httpx.post(settings.mail_url, json=receipt)                 # better
+```
+
+- **Find it:** look for the address of a service, a host, the name of a database or a queue, and a
+  folder of one computer. The script lists only what starts with `https://`. Neither a name nor being
+  public clears it: `MAIL_URL = "https://..."` is no secret, but tests still use the real service.
+- **Leave it alone** when it is right on every computer: a page that another organization publishes
+  for everybody, an address that is only an identifier and is never opened, a file next to the code.
+- **Fix:** read it from the project's settings, or from the environment if it has none.
