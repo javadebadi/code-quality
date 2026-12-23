@@ -253,7 +253,8 @@ heater.run(timedelta(minutes=45))   # better
   name that says what it is for is not enough: `LONGEST_STAY = 30` can be days or nights. In one call,
   two numbers can even have two different units.
 - **Leave it alone** when the name or the type says the unit, as in `wait_seconds=5`, when it counts
-  things, or when a well-known library decides the unit, as in `time.sleep(5)`.
+  things, or when a well-known library decides the unit, as in `time.sleep(5)` or a timeout in
+  `requests`: its documentation says seconds, and a finding helps nobody.
 - **Fix:** put the unit in the name, or use a type that has one, such as `timedelta`.
 
 ## Fields read by position
