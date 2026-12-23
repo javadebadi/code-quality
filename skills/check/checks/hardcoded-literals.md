@@ -286,3 +286,17 @@ total += booking.price      # better: Booking is a dataclass
 - **Leave it alone** when the data comes from another system and is read in one place.
 - **Fix:** one dataclass or `TypedDict` for the record. Report it once for the record, with all its
   files. A constant for each key, or only a corrected spelling, does not stop the next mistake.
+
+## Retyping something the language already has
+
+A copy that is typed by hand can be less exact, or can have a mistake that nobody sees.
+
+```python
+if char in "0123456789": ...    # problem
+if char in string.digits: ...   # better
+```
+
+- **Find it:** the script lists the common copies. Look for others too: numbers from mathematics, alphabets,
+  and names of days or months. A good name does not clear it: `DIGITS = "0123456789"` is still a copy.
+- **Leave it alone** when it is different on purpose and the code says so.
+- **Fix:** take it from the standard library: `math`, `string`, `calendar`, `http`.
