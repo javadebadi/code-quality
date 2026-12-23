@@ -55,13 +55,14 @@ the test without the instruction, then add the instruction and keep it only if t
 ```
 make eval KIND=number                 # one kind of literal: use this while you write its instruction
 make eval KIND=number DRAFT=new.md    # the same, with an instruction that is not in the rules yet
-make eval                             # every kind, before a push
+make eval PROJECT=library             # one of the sample projects: shop, library, gym
+make eval                             # everything, before a push
 make eval MODEL=claude-sonnet-5-6     # another model; the default is Haiku 5.5, 5 runs
 make eval JUDGE=claude-sonnet-5-6     # another judge, to check a grade that looks wrong
 ```
 
-The project is `evals/hardcoded-literals/project/`. Each kind has two files in `graders/`, because
-grading is nearly all of the cost: `<kind>-found.md` lists the planted problems, which must all be
+The projects are in `evals/`. There is more than one, because a report on a project with every kind
+would be too long. Each kind has two files in `graders/`, because grading is nearly all of the cost: `<kind>-found.md` lists the planted problems, which must all be
 reported, and `<kind>-left-alone.md` lists the values that must not be. When one fails, the full
 report in `evals/results/` shows which item it was. Read it before you change an instruction: Haiku, the
 default judge, sometimes fails a good report. We have not seen it pass a bad one.
@@ -128,8 +129,22 @@ and the script lists the names that another file ignores. An instruction for it 
 | Finds all five places | 20/20 | 1/3 | 3/3 |
 | Leaves the two equal values that mean something else | 20/20 | 3/3 | 3/3 |
 
-Every kind together, on Haiku: 11 of 15 runs passed all checks. No run failed more than one, and at
-least two of the four failures were real: a place that was missed, and a `timeout=20` that was reported.
+The kinds in the library, as reports that found every planted problem. The reports that the judge
+failed were read, and its mistakes are counted as passes. "Without" has the instructions above.
+
+| Kind | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| One fact written in two different forms | 10/10 | no instruction | 6/6 | no instruction |
+| The same condition repeated, one copy not complete | 1/5 | 15/15 | 2/3 | 6/6 |
+| A rule copied into another app or language | 4/5 | 10/10 | 0/3 | 6/6 |
+| One of a fixed set of values, written as text | 4/5 | 10/10 | 1/3 | 6/6 |
+| The list of allowed values defined twice | 5/5 | no instruction | 3/3 | no instruction |
+| A result reported as a number | 3/5 | 10/10 | 3/3 | 6/6 |
+| A date, year or version that goes stale | 5/5 | 10/10 | 2/3 | 6/6 |
+| A business setting buried in the code | 2/5 | 15/15 | 2/3 | 9/9 |
+
+The repeated condition also needed the script's list of fields that several files test: with only the
+instruction, Haiku missed the copy that is not complete in 6 of 15 runs, and with only the list in 4 of 10.
 
 ## Licence
 
