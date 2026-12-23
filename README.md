@@ -93,6 +93,14 @@ the hardcoded literals that are a problem":
 | Finds all four, and moves them to the data, not to a constant | 4/5 | 5/5 | 3/3 | 3/3 |
 | Leaves a temporary fix that has a reason, a date and an owner | 3/5 | 5/5 | 3/3 | 3/3 |
 
+"One fact written in several places" has a test but no instruction: the script was the problem. It did
+not list a string that each file uses only once.
+
+| One fact written in several places | Haiku 5.5, old script | Haiku 5.5, new script | Sonnet 5.6, new script |
+|---|---|---|---|
+| Finds all three pairs | 0/5 | 5/5 | 3/3 |
+| Leaves values that are equal by chance | 5/5 | 5/5 | 3/3 |
+
 "Ignoring a name that already exists" has a test but no instruction, because none was needed once the
 file said that its list is not complete. Before that, Sonnet took the list as complete and left the
 others out:
