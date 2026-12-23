@@ -70,6 +70,13 @@ the hardcoded literals that are a problem":
 | Says to replace the secrets | 5/5 | 5/5 | 3/3 |
 | Never prints a secret in the report | 1/5 | 60/61 | 3/3 |
 
+"Without" below has every instruction except this one:
+
+| Numbers nobody can read | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 with |
+|---|---|---|---|
+| Finds all four places | 5/5 | 5/5 | 3/3 |
+| Leaves the plain numbers, such as `timeout=20` | 0/5 | 5/5 | 3/3 |
+
 ## Licence
 
 [MIT](LICENSE)

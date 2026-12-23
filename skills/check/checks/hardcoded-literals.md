@@ -22,3 +22,23 @@ mail = SMTP("mail.example.com", "robot", os.environ["MAIL_PASSWORD"])  # better
   send it.
 - **Fix:** read it from the environment or a secret store, with no fallback value, and replace the
   secret with a new one, because the old one is already known.
+
+## A number that is a rule nobody can read
+
+The code shows what the number does, but not what it means or why it has that value, so nobody dares
+to change it.
+
+```python
+if order.total > 750: ...            # problem: a legal limit, a guess or a typo?
+if order.total > REVIEW_ABOVE: ...   # better
+```
+
+- **Find it:** look at every number in a comparison, a calculation or a slice, small ones too. The
+  script does not list them all.
+- **Leave it alone** when a reader already knows what it is, even if the value looks like a guess:
+  - it is passed to an argument whose name says it, as in `indent=4`: a constant would only repeat
+    that name, so do not report it, not even as low priority
+  - everybody knows it: 60 minutes, 100 percent, HTTP 200
+  - it already has a name
+- **Fix:** a constant named after what the number means, not after its value: `REVIEW_ABOVE`, not
+  `SEVEN_FIFTY`.
