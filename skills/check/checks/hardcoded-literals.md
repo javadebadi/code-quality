@@ -190,3 +190,17 @@ return None   # better, or raise NoRoomFree
 - **Leave it alone** when it is an agreed standard, such as an HTTP status or a program's exit code.
 - **Fix:** `None` or an exception for something missing, and an enum or exceptions for several results.
   `NO_ROOM = -1` is not a fix: it can still be added up.
+## A date, year or version that goes stale
+
+It is right on the day it is written, and later it is wrong without anybody touching the code.
+
+```python
+if passport.expires.year <= 2026: warn(guest)         # problem
+if passport.expires.year <= today.year: warn(guest)   # better
+```
+
+- **Find it:** look for this year, a list of dates that ends, and the version of a model or a service.
+  An argument's name does not clear it: `api_version="2026-01"` is clear, but it is switched off one day.
+- **Leave it alone** when the date is in the past and can't change, such as the day a law began.
+- **Fix:** today's date for a year, a setting for a version, and for a list of dates a rule or data that
+  somebody can edit without a programmer.
