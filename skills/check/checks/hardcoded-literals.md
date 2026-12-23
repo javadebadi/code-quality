@@ -255,3 +255,18 @@ heater.run(timedelta(minutes=45))   # better
 - **Leave it alone** when the name or the type says the unit, as in `wait_seconds=5`, when it counts
   things, or when a well-known library decides the unit, as in `time.sleep(5)`.
 - **Fix:** put the unit in the name, or use a type that has one, such as `timedelta`.
+
+## Fields read by position
+
+`row[4]` does not say what is there. When the file gets a new column in the middle, the code reads the
+wrong one, with no error if that holds the same kind of value.
+
+```python
+Guest(name=row[0], room=row[4])            # problem
+Guest(name=row["name"], room=row["room"])  # better, with csv.DictReader
+```
+
+- **Find it:** look for numbers in square brackets after a row, a line that was split, or a tuple. The
+  name next to it does not clear it: `room=row[4]` says what should be there, not that it is there.
+- **Leave it alone** when it is only the first or the last item, or a pair such as `x, y`.
+- **Fix:** read the fields by name, with `csv.DictReader` or a named tuple, or unpack them into names.
