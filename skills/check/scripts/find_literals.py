@@ -39,6 +39,8 @@ MAX_OTHER_FILES_SHOWN = 40
 SAMPLE_BYTES = 1024
 # A shorter piece of text in two files, such as ", ", is no sign of a shared fact.
 MIN_SHARED_LETTERS = 3
+# Both linters skip whole numbers up to 10 in a calculation. 0, 1, 2 and 10 are rarely a rule.
+SMALL_NUMBERS = range(3, 10)
 
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
 TEST_FOLDERS = {"tests", "test"}
@@ -130,6 +132,15 @@ def parse(sources):
         with contextlib.suppress(SyntaxError, ValueError):
             trees[name] = ast.parse("\n".join(source))
     return trees
+
+
+def small_numbers(tree):
+    """The small whole numbers in the calculations of a file: (number, line)."""
+    for node in ast.walk(tree):
+        for side in (node.left, node.right) if isinstance(node, ast.BinOp) else ():
+            is_whole = isinstance(side, ast.Constant) and type(side.value) is int
+            if is_whole and side.value in SMALL_NUMBERS:
+                yield str(side.value), side.lineno
 
 
 def string_nodes(tree):
@@ -232,6 +243,9 @@ def collect(files, others=()):
             unread.append({**where, "rule": f["rule"], "text": f["text"]})
 
     trees = parse(sources)
+    for name, tree in trees.items():
+        for value, line in small_numbers(tree):
+            numbers[value][name, line] = place(name, line)
     hidden = {(r["file"], r["line"]) for r in risky}
     shared = {}
     for text, places in single_uses(trees, place).items():

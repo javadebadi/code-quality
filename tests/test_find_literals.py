@@ -37,6 +37,13 @@ def test_finds_each_kind_once(tmp_path):
     assert found["risky"][0]["rule"] == "S105"
 
 
+def test_lists_a_small_number_in_a_calculation(tmp_path):
+    (tmp_path / "restock.py").write_text("def amount(sold, page):\n    return sold * 7 + 6, page + 1\n")
+    numbers = json.loads(scan(tmp_path, "--json").stdout)["numbers"]
+    assert [p["line"] for p in numbers["7"] + numbers["6"]] == [2, 2]
+    assert "1" not in numbers
+
+
 def test_lists_a_file_that_uses_a_repeated_string_once(tmp_path):
     (tmp_path / "twice.py").write_text('a = f("open")\nb = g("open")\n')
     (tmp_path / "once.py").write_text('c = h("open")\n')
