@@ -204,3 +204,18 @@ if passport.expires.year <= today.year: warn(guest)   # better
 - **Leave it alone** when the date is in the past and can't change, such as the day a law began.
 - **Fix:** today's date for a year, a setting for a version, and for a list of dates a rule or data that
   somebody can edit without a programmer.
+## A business setting buried in the code
+
+People who are not programmers want to change this value often, and each time somebody has to find the
+line, change it, test it and release it.
+
+```python
+price *= 1.15                    # "The manager sets this every summer": problem
+price *= settings.summer_factor  # better
+```
+
+- **Find it:** look for a comment or docstring that says who changes a value or how often, and for the
+  numbers of offers, contests and campaigns.
+- **Leave it alone** when nothing says that it changes. A constant is enough then, because too many
+  settings is a problem too.
+- **Fix:** a setting, a config file or the database. Do not suggest a constant: it still needs a release.
