@@ -147,3 +147,18 @@ if guest.earned_voucher: ...                                # better, in both
 - **Leave it alone** when it is a general check, such as whether a list is empty.
 - **Fix:** one function or property for the whole condition. A constant for the number or an enum for
   the text is not enough: the condition is still copied.
+## A rule copied into another app or language
+
+A web page, a template or a settings file has its own copy of a rule in the Python code. The page then
+accepts what the server refuses, and no Python tool sees it.
+
+```html
+<input type="number" name="guests" max="3">                 <!-- MAX_GUESTS = 3 in Python: problem -->
+<input type="number" name="guests" max="{{ max_guests }}">  <!-- better -->
+```
+
+- **Find it:** open every file that the script lists under "Not searched", and compare each number and
+  list in it with the Python code. Report a copy that is equal today too: nothing keeps it equal.
+- **Leave it alone** when it is equal by chance and means something else, or when a test compares the
+  two copies.
+- **Fix:** keep it in Python, and send it to the page.
