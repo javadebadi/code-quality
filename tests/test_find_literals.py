@@ -56,6 +56,27 @@ def test_lists_a_string_that_two_files_use_once(tmp_path):
     assert {Path(p["file"]).name for p in shared["'price-changed'"]} == {"send.py", "listen.py"}
 
 
+def test_lists_a_name_that_another_file_ignores(tmp_path):
+    (tmp_path / "roles.py").write_text(
+        'class Role(StrEnum):\n    ADMIN = "admin"\n    GUEST = "guest"\nLIMIT = 30\n'
+    )
+    (tmp_path / "users.py").write_text(
+        'wait(30)\nis_admin = role == "admin"\n'
+        'QUERY = """\n    SELECT * FROM users\n    WHERE role = \'admin\'\n"""\n'
+    )
+    [found] = json.loads(scan(tmp_path, "--json").stdout)["ignored_names"]
+    assert (found["name"], found["line"]) == ("Role.ADMIN", 2)
+    assert [p["line"] for p in found["places"]] == [2, 5]
+
+
+def test_never_prints_a_secret_that_has_a_name(tmp_path):
+    (tmp_path / "one.py").write_text('PASSWORD = "hunter2-hunter2"\n')
+    (tmp_path / "two.py").write_text('sign_in("hunter2-hunter2")\n')
+    shown = scan(tmp_path).stdout
+    assert "PASSWORD" in shown
+    assert "hunter2" not in shown
+
+
 def test_never_prints_a_secret_that_two_files_share(tmp_path):
     for name in ("one.py", "two.py"):
         (tmp_path / name).write_text('password = "hunter2-hunter2"\n')

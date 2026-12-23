@@ -9,6 +9,7 @@ merges, groups and trims what they report. It never changes the code it reads.
 
 import argparse
 import ast
+import contextlib
 import json
 import re
 import subprocess
@@ -122,35 +123,82 @@ def wemake_findings(files):
     return findings
 
 
-def string_lines(source):
-    """Where each string is written in a file, docstrings left out: {string: [line, ...]}."""
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return {}  # reported by the linters as a file they could not parse
-    lines = defaultdict(list)
+def parse(sources):
+    """The syntax tree of each file, without those that the linters report as broken."""
+    trees = {}
+    for name, source in sources.items():
+        with contextlib.suppress(SyntaxError, ValueError):
+            trees[name] = ast.parse("\n".join(source))
+    return trees
+
+
+def string_nodes(tree):
     docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
     for node in ast.walk(tree):
         is_string = isinstance(node, ast.Constant) and isinstance(node.value, str)
         if is_string and id(node) not in docstrings:
-            lines[repr(node.value)].append(node.lineno)
-    return lines
+            yield node
 
 
-def single_uses(sources, place):
+def single_uses(trees, place):
     """wemake counts file by file, so it misses a string that a file uses only once."""
     single = defaultdict(list)
-    for name, source in sources.items():
-        for text, lines in string_lines("\n".join(source)).items():
+    for name, tree in trees.items():
+        strings = defaultdict(list)
+        for node in string_nodes(tree):
+            strings[repr(node.value)].append(node.lineno)
+        for text, lines in strings.items():
             if len(lines) == 1:
                 single[text].append(place(name, lines[0]))
     return single
 
 
+def has_enough_letters(value):
+    return sum(map(str.isalpha, value)) >= MIN_SHARED_LETTERS
+
+
+def named_strings(tree):
+    """The text constants and enum members of a file: (name, value, line)."""
+    bodies = [("", tree.body)]
+    bodies += [(f"{n.name}.", n.body) for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+    for prefix, body in bodies:
+        for node in body:
+            match node:
+                case (
+                    ast.Assign(targets=[ast.Name(id=name)], value=ast.Constant(value=str(value)))
+                    | ast.AnnAssign(target=ast.Name(id=name), value=ast.Constant(value=str(value)))
+                ) if name.isupper() and has_enough_letters(value):
+                    yield prefix + name, value, node.lineno
+
+
+def ignored_names(trees, sources, place):
+    """Where a file writes a text that has a name in another file, also in quotes inside SQL.
+
+    Only text: a number such as 30 is equal by chance too often.
+    """
+    strings = [(file, node) for file, tree in trees.items() for node in string_nodes(tree)]
+    found = []
+    for home, tree in trees.items():
+        for name, value, line in named_strings(tree):
+            quoted = (f"'{value}'", f'"{value}"')
+            lines_found = set()
+            for file, node in strings:
+                is_inside = any(q in node.value for q in quoted)
+                if file != home and (node.value == value or is_inside):
+                    # A long text can start many lines above the value in it.
+                    lines = sources[file][node.lineno - 1 : node.end_lineno]
+                    below = next((i for i, text in enumerate(lines) if value in text), 0)
+                    lines_found.add((file, node.lineno + below))
+            if lines_found:
+                places = [place(*where) for where in sorted(lines_found)]
+                found.append({"name": name, **place(home, line), "places": places})
+    return found
+
+
 def may_be_shared_fact(text):
     """A plain word or name is usually a key or a field, and every project repeats those."""
     value = ast.literal_eval(text)
-    return not value.isidentifier() and sum(map(str.isalpha, value)) >= MIN_SHARED_LETTERS
+    return not value.isidentifier() and has_enough_letters(value)
 
 
 def collect(files, others=()):
@@ -183,9 +231,10 @@ def collect(files, others=()):
         else:
             unread.append({**where, "rule": f["rule"], "text": f["text"]})
 
+    trees = parse(sources)
     hidden = {(r["file"], r["line"]) for r in risky}
     shared = {}
-    for text, places in single_uses(sources, place).items():
+    for text, places in single_uses(trees, place).items():
         if text in strings:
             strings[text]["uses"] += len(places)
             strings[text]["places"] += places
@@ -210,6 +259,7 @@ def collect(files, others=()):
             sorted(strings.items(), key=lambda s: (-len(s[1]["places"]), -s[1]["uses"]))
         ),
         "shared_strings": dict(sorted(shared.items(), key=lambda s: -len(s[1]))),
+        "ignored_names": ignored_names(trees, sources, place),
         "unread": unread,
         "other_files": [shown(str(f.resolve())) for f in others],
     }
@@ -265,6 +315,11 @@ def print_report(found, top):
     print("Used once in each file. Plain words and names, such as 'status', are not listed.")
     for value, places in shared[:top]:
         print(f"{value}  in {len(places)} files: {where(places)}")
+    ignored = found["ignored_names"]
+    print(f"\n## Names that another file ignores ({len(ignored)}, first {min(top, len(ignored))} shown)")
+    print("The same text is written again there. It can mean something else. Numbers are not compared.")
+    for n in ignored[:top]:
+        print(f"{n['name']} ({n['file']}:{n['line']})  written again in {where(n['places'])}")
     if others := found["other_files"]:
         title = f"\n## Not searched: other text files ({len(others)})"
         print_files(title, others, MAX_OTHER_FILES_SHOWN)

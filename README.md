@@ -107,14 +107,14 @@ not list a string that each file uses only once.
 | Finds all three pairs | 0/5 | 5/5 | 3/3 |
 | Leaves values that are equal by chance | 5/5 | 5/5 | 3/3 |
 
-"Ignoring a name that already exists" has a test but no instruction, because none was needed once the
-file said that its list is not complete. Before that, Sonnet took the list as complete and left the
-others out:
+"Ignoring a name that already exists" has a test but no instruction. Two other changes were needed: the
+rules now say that their list is not complete, because Sonnet left out every kind that was not in it,
+and the script lists the names that another file ignores. An instruction for it did not help Haiku.
 
 | Names that are ignored | Haiku 5.5 | Sonnet 5.6 before | Sonnet 5.6 now |
 |---|---|---|---|
-| Finds all five places | 4/5 | 1/3 | 3/3 |
-| Leaves the two equal values that mean something else | 5/5 * | 3/3 | 3/3 * |
+| Finds all five places | 20/20 | 1/3 | 3/3 |
+| Leaves the two equal values that mean something else | 20/20 | 3/3 | 3/3 * |
 
 \* Partly graded by hand, because the judge reached its usage limit.
 
