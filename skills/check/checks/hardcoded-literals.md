@@ -61,3 +61,20 @@ httpx.post(settings.mail_url, json=receipt)                 # better
 - **Leave it alone** when it is right on every computer: a page that another organization publishes
   for everybody, an address that is only an identifier and is never opened, a file next to the code.
 - **Fix:** read it from the project's settings, or from the environment if it has none.
+
+## A special case for one person or record
+
+The code treats one customer, product or account differently, by its id, name or email. Later nobody
+remembers why, in the test database that id is somebody else, and the next special case needs a
+programmer.
+
+```python
+if booking.guest_id == 4217: return 0           # problem: who is 4217?
+if booking.guest.has_free_breakfast: return 0   # better
+```
+
+- **Find it:** look for an id, a name or an email in a condition, a list or an SQL query.
+- **Leave it alone** when a comment says that it is temporary, why, until when and who removes it.
+- **Fix:** a field on the record that says what is special about it, or a role for what a person may
+  do. A constant such as `FREE_BREAKFAST_GUEST = 4217` is not a fix: the special case is still in
+  the code.

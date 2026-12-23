@@ -87,6 +87,11 @@ the hardcoded literals that are a problem":
 | Finds the other four | 10/10 | 10/10 | 3/3 | 3/3 |
 | Leaves the three that are the same everywhere | 10/10 | 10/10 | 3/3 | 3/3 |
 
+| Special cases for one person or record | Haiku 5.5 without | Haiku 5.5 with |
+|---|---|---|
+| Finds all four, and moves them to the data, not to a constant | 4/5 | 5/5 |
+| Leaves a temporary fix that has a reason, a date and an owner | 3/5 | 5/5 |
+
 "Ignoring a name that already exists" has a test but no instruction, because none was needed once the
 file said that its list is not complete. Before that, Sonnet took the list as complete and left the
 others out:
