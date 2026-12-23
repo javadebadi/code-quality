@@ -238,3 +238,20 @@ price_per_night = total / len(NIGHTS)   # better
   it, such as `SECONDS_PER_HOUR = 3600`. A few minutes in seconds are easy to read too, so
   `WAIT_SECONDS = 300` stays as it is.
 - **Fix:** write the calculation, such as `len(NIGHTS)` or `3 * 24 * 60 * 60`.
+
+## A number with no unit
+
+One reader takes it for seconds and another for milliseconds. The result is a thousand times too much,
+with no error.
+
+```python
+heater.run(45)                      # problem: seconds or minutes?
+heater.run(timedelta(minutes=45))   # better
+```
+
+- **Find it:** look at every number and constant for a time, a size, a weight, a distance or money. A
+  name that says what it is for is not enough: `LONGEST_STAY = 30` can be days or nights. In one call,
+  two numbers can even have two different units.
+- **Leave it alone** when the name or the type says the unit, as in `wait_seconds=5`, when it counts
+  things, or when a well-known library decides the unit, as in `time.sleep(5)`.
+- **Fix:** put the unit in the name, or use a type that has one, such as `timedelta`.
