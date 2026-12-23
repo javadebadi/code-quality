@@ -47,6 +47,6 @@ Order findings by what they would cost if left alone. For each one give:
 - why it matters here: what breaks, or what has to be changed in several places
 - the fix: the name and where it should live, reusing an existing constant or enum if there is one
 
-Merge findings with the same fix into one. Show at most 15 and say how many more there are. End
-with one line on what was dropped and why, and any limits the script printed. Finding nothing
-worth changing is a good result: say so, and don't pad the list.
+Merge findings with the same fix into one. Show at most 30, or as many as the user asks for, and say
+how many more there are. End with one line on what was dropped and why, and any limits the script
+printed. Finding nothing worth changing is a good result: say so, and don't pad the list.
