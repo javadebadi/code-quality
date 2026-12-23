@@ -270,3 +270,19 @@ Guest(name=row["name"], room=row["room"])  # better, with csv.DictReader
   name next to it does not clear it: `room=row[4]` says what should be there, not that it is there.
 - **Leave it alone** when it is only the first or the last item, or a pair such as `x, y`.
 - **Fix:** read the fields by name, with `csv.DictReader` or a named tuple, or unpack them into names.
+
+## The same dictionary keys everywhere
+
+Several functions read the same kind of record by its keys. Nothing checks a key, so a misspelled one
+fails only when that line runs.
+
+```python
+total += booking["price"]   # and the same keys in four more files: problem
+total += booking.price      # better: Booking is a dataclass
+```
+
+- **Find it:** look for keys that several files read from the same kind of record, and compare how they
+  are spelled.
+- **Leave it alone** when the data comes from another system and is read in one place.
+- **Fix:** one dataclass or `TypedDict` for the record. Report it once for the record, with all its
+  files. A constant for each key, or only a corrected spelling, does not stop the next mistake.
