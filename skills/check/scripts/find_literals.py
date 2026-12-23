@@ -10,6 +10,7 @@ one pass over each file, because Ruff has no rule for it. The code that is read 
 import argparse
 import ast
 import calendar
+import gc
 import json
 import math
 import re
@@ -35,6 +36,11 @@ NAMING_PARENTS = (
 )
 MAX_PLACES_SHOWN = 6
 MAX_FILES_SHOWN = 100
+MAX_NAMES_SHOWN = 3
+# A report of a hundred thousand lines is no help to anybody.
+MAX_NUMBERS_SHOWN = 400
+MAX_NUMBER_PLACES_SHOWN = 20
+MAX_URLS_SHOWN = 200
 MAX_OTHER_FILES_SHOWN = 40
 # Enough of a file to tell text from an image or an archive.
 SAMPLE_BYTES = 1024
@@ -75,6 +81,8 @@ TEST_FOLDERS = {"tests", "test"}
 
 RUFF_NUMBER_MESSAGE = re.compile(r"replacing `(.+?)` with")
 URL = re.compile(r"""https?://[^\s"'`<>)]+""")
+# Only after a space or a quote: in `user:password@host` the part before the @ is a secret.
+EMAIL = re.compile(r"""(?:^|[\s"'<(,])[\w.+-]+@[\w-]+\.[\w.-]+""")
 
 
 def python_files(paths, include_tests):
@@ -279,22 +287,25 @@ def whole_number(node):
     return value if type(value) is int else None
 
 
+def returns(statements):
+    """The return statements of one function. Only statements are followed, which is much faster."""
+    todo = list(statements)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, ast.Return):
+            yield node
+        elif not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            for field in ("body", "orelse", "finalbody", "handlers", "cases"):
+                todo += getattr(node, field, ())
+
+
 def number_results(tree):
     """The functions that answer -1, or two or more fixed numbers: (name, line, numbers)."""
-    todo = [(tree, None)]
-    answers = defaultdict(list)
-    while todo:
-        node, function = todo.pop()
+    for node in nodes(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            function = node
-        elif isinstance(node, ast.Return) and function:
-            value = whole_number(node.value)
-            if value is not None:
-                answers[function].append(value)
-        todo += [(child, function) for child in ast.iter_child_nodes(node)]
-    for function, values in answers.items():
-        if -1 in values or len(set(values)) > 1:
-            yield function.name, function.lineno, sorted(set(values))
+            answers = {whole_number(r.value) for r in returns(node.body)} - {None}
+            if -1 in answers or len(answers) > 1:
+                yield node.name, node.lineno, sorted(answers)
 
 
 def bare_calls(tree):
@@ -363,6 +374,36 @@ def named_strings(tree):
                     yield prefix + name, value, node.lineno
 
 
+def named_numbers(trees):
+    """The number constants of all files: {number: [(name, file, line)]}."""
+    found = defaultdict(list)
+    for file, tree in trees.items():
+        for node in tree.body:
+            match node:
+                case (
+                    ast.Assign(targets=[ast.Name(id=name)], value=value)
+                    | ast.AnnAssign(target=ast.Name(id=name), value=value)
+                ) if name.isupper() and isinstance(value, ast.Constant):
+                    # A small number has a name somewhere in every project, by chance.
+                    if type(value.value) in {int, float} and value.value > max(SMALL_NUMBERS) + 1:
+                        found[value.value].append((name, file, node.lineno))
+    return found
+
+
+def number_names(numbers, trees):
+    """The names that the unnamed numbers already have somewhere: {number as written: names}."""
+    named = named_numbers(trees)
+    found = {}
+    for written in numbers:
+        try:
+            names = named.get(ast.literal_eval(written), ())
+        except (ValueError, SyntaxError):
+            continue
+        if names:
+            found[written] = [f"{name} ({shown(file)}:{line})" for name, file, line in names]
+    return found
+
+
 def ignored_names(trees, sources, place):
     """Where a file writes a text that has a name in another file, also in quotes inside SQL.
 
@@ -383,7 +424,12 @@ def ignored_names(trees, sources, place):
                 if file != home:
                     # A long text can start many lines above the value in it.
                     lines = sources[file][node.lineno - 1 : node.end_lineno]
-                    below = next((i for i, text in enumerate(lines) if value in text), 0)
+                    # In quotes first: 'paid' is also a part of paid_at.
+                    exact = (f"'{value}'", f'"{value}"')
+                    below = next(
+                        (i for i, text in enumerate(lines) if any(q in text for q in exact)),
+                        next((i for i, text in enumerate(lines) if value in text), 0),
+                    )
                     lines_found.add((file, node.lineno + below))
             if lines_found:
                 places = [place(*where) for where in sorted(lines_found)]
@@ -447,11 +493,21 @@ def collect(files, others=()):
         for number, line in enumerate(lines, 1)
         if URL.search(line) and not line.lstrip().startswith("#")
     ]
+    emails = [
+        where
+        for name, tree in trees.items()
+        for number in sorted({n.lineno for n in string_nodes(tree) if EMAIL.search(n.value)})
+        # A line with an address such as postgresql:// can hold a password too.
+        if "://" not in (where := place(name, number))["code"]
+        and (where["file"], number) not in hidden
+    ]
     return {
         "files": [shown(name) for name in names],
         "risky": risky,
         "urls": urls,
+        "emails": emails,
         "numbers": {value: list(places.values()) for value, places in numbers.items()},
+        "number_names": number_names(numbers, trees),
         "strings": dict(
             sorted(strings.items(), key=lambda s: (-len(s[1]["places"]), -s[1]["uses"]))
         ),
@@ -507,10 +563,14 @@ def silent_files(found):
     while todo:
         value = todo.pop()
         if isinstance(value, dict):
-            named.add(value.get("file"))
-            todo += value.values()
+            if "file" in value:
+                named.add(value["file"])
+                todo.append(value.get("places"))
+            else:
+                todo += value.values()
         elif isinstance(value, list):
-            todo += value
+            named.update(v["file"] for v in value if isinstance(v, dict) and "file" in v)
+            todo += [v["places"] for v in value if isinstance(v, dict) and "places" in v]
     return [name for name in found["files"] if name not in named]
 
 
@@ -541,13 +601,24 @@ def print_report(found, top):
     for p in found["risky"]:
         print(f"  {p['file']}:{p['line']}  {p['rule']}")
     print(f"\n## URLs ({len(found['urls'])} lines, docstrings included)")
-    for p in found["urls"]:
+    for p in found["urls"][:MAX_URLS_SHOWN]:
+        line(p)
+    if len(found["urls"]) > MAX_URLS_SHOWN:
+        print(f"  and {len(found['urls']) - MAX_URLS_SHOWN} more. Check a smaller folder for the rest.")
+    print(f"\n## Email addresses ({len(found['emails'])} lines)")
+    for p in found["emails"]:
         line(p)
     print(f"\n## Numbers ({sum(map(len, found['numbers'].values()))} places)")
-    for value, places in sorted(found["numbers"].items(), key=lambda n: -len(n[1])):
-        print(f"{value}  ({len(places)})")
-        for p in places:
+    numbers = sorted(found["numbers"].items(), key=lambda n: -len(n[1]))
+    if len(numbers) > MAX_NUMBERS_SHOWN:
+        print(f"NOT ALL: {MAX_NUMBERS_SHOWN} of {len(numbers)} numbers. Check a smaller folder for the rest.")
+    for value, places in numbers[:MAX_NUMBERS_SHOWN]:
+        names = ", ".join(found["number_names"].get(value, [])[:MAX_NAMES_SHOWN])
+        print(f"{value}  ({len(places)})" + (f"  the same number as {names}" if names else ""))
+        for p in places[:MAX_NUMBER_PLACES_SHOWN]:
             line(p)
+        if len(places) > MAX_NUMBER_PLACES_SHOWN:
+            print(f"  and {len(places) - MAX_NUMBER_PLACES_SHOWN} more")
     strings = list(found["strings"].items())
     print(f"\n## Repeated strings ({len(strings)}, first {min(top, len(strings))} shown)")
     print("Used twice or more in one file. The line is the first use in each file.")
@@ -561,7 +632,7 @@ def print_report(found, top):
         print(f"{value}  in {len(places)} files: {where(places)}")
     ignored = found["ignored_names"]
     print(f"\n## Names that another file ignores ({len(ignored)}, first {min(top, len(ignored))} shown)")
-    print("The same text is written again there. It can mean something else. Numbers are not compared.")
+    print("The same text is written again there. It can mean something else. For numbers, see above.")
     for n in ignored[:top]:
         print(f"{n['name']} ({n['file']}:{n['line']})  written again in {where(n['places'])}")
     tested = sorted(found["tested_fields"].items(), key=lambda t: -len(t[1]))
@@ -603,6 +674,8 @@ def print_report(found, top):
 
 
 def main():
+    # Everything that is parsed stays in use, so looking for garbage again and again only takes time.
+    gc.disable()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--top", type=int, default=40, help="repeated strings to show")

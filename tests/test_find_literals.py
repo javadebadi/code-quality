@@ -247,3 +247,43 @@ def test_names_the_files_that_no_list_names(tmp_path):
     silent = scan(tmp_path).stdout.split("## Files with nothing in the lists above (1)")[1]
     assert "b.py" in silent
     assert "a.py" not in silent
+
+
+def test_lists_an_email_but_never_a_password_before_a_host(tmp_path):
+    (tmp_path / "a.py").write_text(
+        "def f(x):\n    return f'Hello {x}, write to help@inn.example'\n"
+        "LOGIN = 'inn:hunter2@db.inn.example'\n"
+        "ENGINE = connect('postgresql://inn:hunter2@db.inn.example/rooms')\n"
+        "@app.get\ndef g(): pass\n"
+    )
+    result = scan(tmp_path, "--json")
+    assert [p["line"] for p in json.loads(result.stdout)["emails"]] == [2]
+    assert "hunter2" not in result.stdout
+
+
+def test_says_which_name_a_number_already_has(tmp_path):
+    (tmp_path / "a.py").write_text("MAX_ROOMS = 80\nBEDS = 3\n")
+    (tmp_path / "b.py").write_text("def f(rooms):\n    return rooms[:80] + rooms[:75] * 3\n")
+    result = scan(tmp_path)
+    assert "80  (1)  the same number as MAX_ROOMS (" in result.stdout
+    assert "75  (1)\n" in result.stdout
+    assert "BEDS (" not in result.stdout
+
+
+def test_points_to_the_value_and_not_to_a_longer_word(tmp_path):
+    (tmp_path / "a.py").write_text("class State:\n    PAID = 'paid'\n")
+    (tmp_path / "b.py").write_text(
+        'Q = """SELECT paid_at\nFROM rooms\nWHERE state = \'paid\'"""\n'
+    )
+    found = json.loads(scan(tmp_path, "--json").stdout)["ignored_names"]
+    assert [p["line"] for p in found[0]["places"]] == [3]
+
+
+def test_a_huge_project_gives_a_short_list_and_says_so(tmp_path):
+    lines = [f"    use(x * {i}.5)\n" for i in range(1000)] + ["    use(x * 345)\n"] * 50
+    (tmp_path / "a.py").write_text("def f(use, x):\n" + "".join(lines))
+    report = scan(tmp_path).stdout
+    assert "NOT ALL: 400 of 1000 numbers" in report
+    assert "345  (50)" in report
+    assert "  and 30 more" in report
+    assert report.count("\n") < 1000
