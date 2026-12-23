@@ -54,6 +54,7 @@ the test without the instruction, then add the instruction and keep it only if t
 
 ```
 make eval KIND=number                 # one kind of literal: use this while you write its instruction
+make eval KIND=number DRAFT=new.md    # the same, with an instruction that is not in the rules yet
 make eval                             # every kind, before a push
 make eval MODEL=claude-sonnet-5-6     # another model; the default is Haiku 5.5, 5 runs
 ```
