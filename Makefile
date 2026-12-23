@@ -12,7 +12,7 @@ DRAFT ?=
 RUNS ?= 5
 # The skill has to work on this model, the smallest, not only on a stronger one.
 MODEL ?= claude-haiku-5-5
-# Graded 40 saved results the same way as Sonnet, 12 failures included, for much less.
+# Much cheaper than Sonnet, but it sometimes fails a good report: read the report before acting on a fail.
 JUDGE ?= claude-haiku-5-5
 .PHONY: eval
 eval:

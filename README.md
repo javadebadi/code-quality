@@ -63,7 +63,8 @@ make eval JUDGE=claude-sonnet-5-6     # another judge, to check a grade that loo
 The project is `evals/hardcoded-literals/project/`. Each kind has two files in `graders/`, because
 grading is nearly all of the cost: `<kind>-found.md` lists the planted problems, which must all be
 reported, and `<kind>-left-alone.md` lists the values that must not be. When one fails, the full
-report in `evals/results/` shows which item it was.
+report in `evals/results/` shows which item it was. Read it before you change an instruction: Haiku, the
+default judge, sometimes fails a good report. We have not seen it pass a bad one.
 
 Results on 2026-12-22, as runs that passed. "Without" is the check with only its first line, "Report
 the hardcoded literals that are a problem":
