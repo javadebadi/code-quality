@@ -36,6 +36,8 @@ MAX_FILES_SHOWN = 100
 MAX_OTHER_FILES_SHOWN = 40
 # Enough of a file to tell text from an image or an archive.
 SAMPLE_BYTES = 1024
+# A shorter piece of text in two files, such as ", ", is no sign of a shared fact.
+MIN_SHARED_LETTERS = 3
 
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "migrations", "__pycache__", "build", "dist"}
 TEST_FOLDERS = {"tests", "test"}
@@ -121,25 +123,34 @@ def wemake_findings(files):
 
 
 def string_lines(source):
-    """Where each string is written in a file: {string: [line, ...]}."""
+    """Where each string is written in a file, docstrings left out: {string: [line, ...]}."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return {}  # reported by the linters as a file they could not parse
     lines = defaultdict(list)
+    docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        is_string = isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if is_string and id(node) not in docstrings:
             lines[repr(node.value)].append(node.lineno)
     return lines
 
 
-def add_single_uses(strings, sources, place):
-    """wemake counts file by file, so it misses a file that uses a repeated string only once."""
+def single_uses(sources, place):
+    """wemake counts file by file, so it misses a string that a file uses only once."""
+    single = defaultdict(list)
     for name, source in sources.items():
         for text, lines in string_lines("\n".join(source)).items():
-            if len(lines) == 1 and text in strings:
-                strings[text]["uses"] += 1
-                strings[text]["places"].append(place(name, lines[0]))
+            if len(lines) == 1:
+                single[text].append(place(name, lines[0]))
+    return single
+
+
+def may_be_shared_fact(text):
+    """A plain word or name is usually a key or a field, and every project repeats those."""
+    value = ast.literal_eval(text)
+    return not value.isidentifier() and sum(map(str.isalpha, value)) >= MIN_SHARED_LETTERS
 
 
 def collect(files, others=()):
@@ -172,7 +183,18 @@ def collect(files, others=()):
         else:
             unread.append({**where, "rule": f["rule"], "text": f["text"]})
 
-    add_single_uses(strings, sources, place)
+    hidden = {(r["file"], r["line"]) for r in risky}
+    shared = {}
+    for text, places in single_uses(sources, place).items():
+        if text in strings:
+            strings[text]["uses"] += len(places)
+            strings[text]["places"] += places
+        elif (
+            len(places) > 1
+            and may_be_shared_fact(text)
+            and hidden.isdisjoint((p["file"], p["line"]) for p in places)
+        ):
+            shared[text] = places
     urls = [
         place(name, number)
         for name, lines in sources.items()
@@ -187,6 +209,7 @@ def collect(files, others=()):
         "strings": dict(
             sorted(strings.items(), key=lambda s: (-len(s[1]["places"]), -s[1]["uses"]))
         ),
+        "shared_strings": dict(sorted(shared.items(), key=lambda s: -len(s[1]))),
         "unread": unread,
         "other_files": [shown(str(f.resolve())) for f in others],
     }
@@ -209,6 +232,11 @@ def print_report(found, top):
     def line(p):
         print(f"  {p['file']}:{p['line']}  {p['code'][:120]}")
 
+    def where(places):
+        shown_places = ", ".join(f"{p['file']}:{p['line']}" for p in places[:MAX_PLACES_SHOWN])
+        hidden = len(places) - MAX_PLACES_SHOWN
+        return shown_places + (f" and {hidden} more" if hidden > 0 else "")
+
     print(f"Paths start at {Path.cwd()}")
     print_files(f"{len(found['files'])} files read", found["files"], MAX_FILES_SHOWN)
     if found["unread"]:
@@ -228,13 +256,15 @@ def print_report(found, top):
             line(p)
     strings = list(found["strings"].items())
     print(f"\n## Repeated strings ({len(strings)}, first {min(top, len(strings))} shown)")
-    print("First use in each file. A string never used twice in one file is not listed.")
+    print("Used twice or more in one file. The line is the first use in each file.")
     for value, info in strings[:top]:
         places = info["places"]
-        where = ", ".join(f"{p['file']}:{p['line']}" for p in places[:MAX_PLACES_SHOWN])
-        hidden = len(places) - MAX_PLACES_SHOWN
-        more = f" and {hidden} more" if hidden > 0 else ""
-        print(f"{value}  {info['uses']} uses in {len(places)} files: {where}{more}")
+        print(f"{value}  {info['uses']} uses in {len(places)} files: {where(places)}")
+    shared = list(found["shared_strings"].items())
+    print(f"\n## Strings that files share ({len(shared)}, first {min(top, len(shared))} shown)")
+    print("Used once in each file. Plain words and names, such as 'status', are not listed.")
+    for value, places in shared[:top]:
+        print(f"{value}  in {len(places)} files: {where(places)}")
     if others := found["other_files"]:
         title = f"\n## Not searched: other text files ({len(others)})"
         print_files(title, others, MAX_OTHER_FILES_SHOWN)

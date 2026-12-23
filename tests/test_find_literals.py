@@ -45,6 +45,23 @@ def test_lists_a_file_that_uses_a_repeated_string_once(tmp_path):
     assert {Path(p["file"]).name for p in found["places"]} == {"twice.py", "once.py"}
 
 
+def test_lists_a_string_that_two_files_use_once(tmp_path):
+    (tmp_path / "send.py").write_text('"""Same words."""\npublish("price-changed", "status")\n')
+    (tmp_path / "listen.py").write_text(
+        '"""Same words."""\nsubscribe("price-changed", "status")\nkey = f"price:{x}"\n'
+    )
+    (tmp_path / "key.py").write_text('key = f"price:{y}"\n')
+    shared = json.loads(scan(tmp_path, "--json").stdout)["shared_strings"]
+    assert shared.keys() == {"'price-changed'", "'price:'"}
+    assert {Path(p["file"]).name for p in shared["'price-changed'"]} == {"send.py", "listen.py"}
+
+
+def test_never_prints_a_secret_that_two_files_share(tmp_path):
+    for name in ("one.py", "two.py"):
+        (tmp_path / name).write_text('password = "hunter2-hunter2"\n')
+    assert "hunter2" not in scan(tmp_path).stdout
+
+
 def test_never_prints_a_secret(tmp_path):
     (tmp_path / "sample.py").write_text(SAMPLE)
     assert "hunter2" not in scan(tmp_path).stdout
