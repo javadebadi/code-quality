@@ -46,7 +46,7 @@ claude --plugin-dir ./code-quality
 ## Test the judging
 
 `make check` tests the script. `make eval` tests what Claude does with it: headless Claude runs the
-skill on a sample project in `evals/`, and a stronger model grades the report. It costs money, so it
+skill on a sample project in `evals/`, and a second model grades the report. It costs money, so it
 is not part of `make check`.
 
 Instructions in `skills/check/checks/` are added one at a time: plant the problem in the project, run
@@ -57,6 +57,7 @@ make eval KIND=number                 # one kind of literal: use this while you 
 make eval KIND=number DRAFT=new.md    # the same, with an instruction that is not in the rules yet
 make eval                             # every kind, before a push
 make eval MODEL=claude-sonnet-5-6     # another model; the default is Haiku 5.5, 5 runs
+make eval JUDGE=claude-sonnet-5-6     # another judge, to check a grade that looks wrong
 ```
 
 The project is `evals/hardcoded-literals/project/`. Each kind has two files in `graders/`, because
@@ -87,10 +88,10 @@ the hardcoded literals that are a problem":
 | Finds the other four | 10/10 | 10/10 | 3/3 | 3/3 |
 | Leaves the three that are the same everywhere | 10/10 | 10/10 | 3/3 | 3/3 |
 
-| Special cases for one person or record | Haiku 5.5 without | Haiku 5.5 with |
-|---|---|---|
-| Finds all four, and moves them to the data, not to a constant | 4/5 | 5/5 |
-| Leaves a temporary fix that has a reason, a date and an owner | 3/5 | 5/5 |
+| Special cases for one person or record | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| Finds all four, and moves them to the data, not to a constant | 4/5 | 5/5 | 3/3 | 3/3 |
+| Leaves a temporary fix that has a reason, a date and an owner | 3/5 | 5/5 | 3/3 | 3/3 |
 
 "Ignoring a name that already exists" has a test but no instruction, because none was needed once the
 file said that its list is not complete. Before that, Sonnet took the list as complete and left the

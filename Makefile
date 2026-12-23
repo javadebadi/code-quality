@@ -12,7 +12,8 @@ DRAFT ?=
 RUNS ?= 5
 # The skill has to work on this model, the smallest, not only on a stronger one.
 MODEL ?= claude-haiku-5-5
-JUDGE ?= claude-sonnet-5-6
+# Graded 40 saved results the same way as Sonnet, 12 failures included, for much less.
+JUDGE ?= claude-haiku-5-5
 .PHONY: eval
 eval:
 	@KIND='$(KIND)' DRAFT='$(DRAFT)' RUNS='$(RUNS)' MODEL='$(MODEL)' JUDGE='$(JUDGE)' evals/run.sh
