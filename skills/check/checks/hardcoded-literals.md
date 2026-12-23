@@ -317,3 +317,16 @@ return translate("room_ready", guest.language)    # better
 - **Leave it alone** when the project has only one language, and when only programmers read the text,
   such as a log message or an error in the code.
 - **Fix:** put the sentence with the other translations.
+
+## Bare values in a call
+
+`True, None, 2` in a call do not say what they mean. When two of them change places, nothing fails.
+
+```python
+book_room(guest, True, False, 2)                          # problem
+book_room(guest, breakfast=True, parking=False, beds=2)   # better
+```
+
+- **Find it:** the script lists the calls. It is about literals too, not only about how the code reads.
+- **Leave it alone** when the function takes no names, as many functions of Python itself.
+- **Fix:** pass them by name. A constant for each value is not needed.
