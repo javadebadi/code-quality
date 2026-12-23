@@ -300,3 +300,20 @@ if char in string.digits: ...   # better
   and names of days or months. A good name does not clear it: `DIGITS = "0123456789"` is still a copy.
 - **Leave it alone** when it is different on purpose and the code says so.
 - **Fix:** take it from the standard library: `math`, `string`, `calendar`, `http`.
+
+## Text for users in a project that translates
+
+The other texts are translated, but this one is written in the code, so some users read it in a language
+that they did not choose.
+
+```python
+return "Your room is ready"                       # problem, if other texts use translate()
+return translate("room_ready", guest.language)    # better
+```
+
+- **Find it:** first see if the project translates its texts: a function such as `translate` or
+  `gettext`, or files with the same texts in several languages. If it does, look for sentences for
+  users in the other files.
+- **Leave it alone** when the project has only one language, and when only programmers read the text,
+  such as a log message or an error in the code.
+- **Fix:** put the sentence with the other translations.
