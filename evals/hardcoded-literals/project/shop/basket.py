@@ -1,4 +1,4 @@
-import secrets
+import gzip
 
 import httpx
 
@@ -19,8 +19,8 @@ def minutes_open(basket, now):
     return (now - basket.opened).total_seconds() / 60
 
 
-def share_code():
-    return secrets.token_urlsafe(nbytes=18)
+def packed(text):
+    return gzip.compress(text, compresslevel=7)
 
 
 def shared_basket(address):

@@ -99,6 +99,11 @@ the hardcoded literals that are a problem":
 | Finds all three, and asks for one function, not only a constant | 0/5 | 5/5 | 2/3 | 3/3 |
 | Leaves general arithmetic, and a number that is equal by chance | 5/5 | 5/5 | 3/3 | 3/3 |
 
+| Security limits with no name | Haiku 5.5 without | Haiku 5.5 with | Sonnet 5.6 without | Sonnet 5.6 with |
+|---|---|---|---|---|
+| Finds all five, also `max_age=timedelta(days=45)` for a sign-in | 3/5 | 20/20 | 0/3 | 3/3 |
+| Leaves the same argument when nobody gains access by it, and limits that have a name | 3/5 | 20/20 | 3/3 | 3/3 |
+
 "One fact written in several places" has a test but no instruction: the script was the problem. It did
 not list a string that each file uses only once.
 
@@ -114,9 +119,10 @@ and the script lists the names that another file ignores. An instruction for it 
 | Names that are ignored | Haiku 5.5 | Sonnet 5.6 before | Sonnet 5.6 now |
 |---|---|---|---|
 | Finds all five places | 20/20 | 1/3 | 3/3 |
-| Leaves the two equal values that mean something else | 20/20 | 3/3 | 3/3 * |
+| Leaves the two equal values that mean something else | 20/20 | 3/3 | 3/3 |
 
-\* Partly graded by hand, because the judge reached its usage limit.
+Every kind together, on Haiku: 6 of 10 runs passed all checks. In one, Haiku opened only the files that
+the script names and missed two secrets. The other three each had one small mistake.
 
 ## Licence
 

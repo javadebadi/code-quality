@@ -96,3 +96,21 @@ line = f"{item.name}: {with_tax(item.price):.2f}"  # better, in both
   is equal by chance and the results mean different things.
 - **Fix:** one function that every place calls. A constant alone is not enough: the formula is still
   copied. SQL can't call the function, so give it the same constant as a parameter.
+
+## A security limit with no name
+
+How long a code, a link or a sign-in works, how many tries somebody gets, how short a password may be.
+A review has to find these limits, and nobody can search for a bare `900`. If one copy is changed and
+another is not, the old limit still works there.
+
+```python
+door.give_key(guest, valid_for=timedelta(hours=36))   # problem
+door.give_key(guest, valid_for=ROOM_KEY_LIFETIME)     # better
+```
+
+- **Find it:** look at every number in code about signing in, passwords, codes, links and
+  permissions. Here an argument's name is not enough: `valid_for=` says what the number does, but the
+  limit still can't be found or changed in one place.
+- **Leave it alone** when it already has a name, or when nobody gains access by it, such as how long a
+  browser keeps a picture.
+- **Fix:** a constant named after what it limits, used by every place that has the same limit.
